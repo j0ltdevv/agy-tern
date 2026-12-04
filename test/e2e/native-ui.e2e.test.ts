@@ -59,6 +59,7 @@ describe('agy-tern native Tern E2E smoke', () => {
     expect(draftNode?.p['variant']).toBe('well');
     const composerBar = harness.findById('dock.shell.composer.composer-bar');
     expect(composerBar).toBeDefined();
+    expect(harness.findById('dock.shell.dock-lift')?.p['role']).toBe('agy.dock.lift');
     const usageButton = harness.findByKind('button', 'dock').find(node => node.id.endsWith('.usage'));
     expect(usageButton).toBeDefined();
     expect(String(usageButton?.p['text'])).toContain('Usage');
@@ -72,8 +73,12 @@ describe('agy-tern native Tern E2E smoke', () => {
     expect(harness.findById('layer.panel')).toBeUndefined();
     expect(harness.findByKind('effort', 'dock').length).toBeGreaterThanOrEqual(1);
 
-    // Run a streaming turn and verify starburst working HUD, kitt shimmer, live expanded thought, and settle ops on completion.
+    // Run a streaming turn and verify centered composer glides down to dock floor once typing begins, plus starburst HUD and live thought.
     harness.sendText('stream');
+    await harness.waitForNode(
+      node => node.id === 'dock.shell.dock-lift' && node.p['role'] === 'agy.dock.floor',
+      4_000,
+    );
     harness.sendKey('enter');
 
     const starburst = await harness.waitForNode(

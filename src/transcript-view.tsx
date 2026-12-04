@@ -1044,7 +1044,12 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
       if (entry.items && entry.items.length > 0) {
         return <card key={entry.id} icon="check" head={entry.title ?? 'Your response'} meta="Submitted"
           end={<button size="sm" variant="quiet" icon="copy" onClick={() => callbacks.onCopy(entry.text)}>Copy</button>}>
-          <kv items={entry.items.map(item => ({ k: item.label, v: item.value }))} />
+          <col gap="sm">
+            {entry.items.map((item, idx) => <col key={`ans-${idx}`} gap="xs">
+              <text wrap="word"><span s="muted">{item.label}</span></text>
+              <text wrap="word">{item.value}</text>
+            </col>)}
+          </col>
         </card>;
       }
       return <rule key={entry.id} role="omp.notice.info" variant="note" icon="info" label={entry.text} {...({ chatPart: 'notice' } as Record<string, unknown>)} />;

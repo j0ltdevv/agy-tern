@@ -2,6 +2,53 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [2.2.2] - 2026-12-05
+
+### Added
+- **Centered Startup Composer with Spring Glide-to-Bottom**:
+  - Opens new empty desktop sessions with the composer card seated in the visual center of the viewport below the Antigravity startup hero (`agy.dock.lift`), with quick-start suggestion chips aligned directly underneath in a single balanced row ([src/ui.tsx](src/ui.tsx), [src/ui-dock.tsx](src/ui-dock.tsx), [src/surface-styles.ts](src/surface-styles.ts)).
+  - The instant the user starts typing, attaches context, or sends a prompt, `agy.dock.lift` collapses smoothly to `agy.dock.floor` (`560ms spring(560ms, 0.2)`), gliding the composer down to the bottom dock above the status bar while staying stably anchored for the session (and resetting to centered on `/new`).
+  - Automatically stays bottom-docked on narrow mobile viewports (`@media (max-width: 560px)` / `rowsNow < 24`) and respects `prefers-reduced-motion: reduce` / `.sf-still`.
+
+## [2.2.1] - 2026-12-05
+
+### Fixed & Improved
+- **Cinematic Multi-Layer Tern Startup Intro (`WelcomeEmptyState`)**:
+  - Fixed empty `<row>` elements collapsing under Tern's `sf-void` (`display: none !important`) rule by mounting `<spacer>` children inside `intro-burst`, `intro-sky`, and `intro-flux` in [src/ui-dock.tsx](src/ui-dock.tsx), and lowered the visibility threshold to `rowsNow >= 14` so splits and mobile screens also display the intro.
+  - Upgraded the startup choreography in [src/surface-styles.ts](src/surface-styles.ts) with a 1.9s one-shot opening wave burst (`flux(0.92, ...)` + `color-field(...)` + `ripple(...)` + 56 `particles(sparks)`), a 118px dual-layer braille + ASCII glyph horizon sky (`omp-intro(braille band, ...)` + `omp-intro(glyphs band, ...)` + drifting `color-field` aurora + 28 sparks), a spring-animated Antigravity crest (`spring(580ms, 0.34)`), a streaming `flux` energy filament divider, and a per-glyph kinetic wordmark reveal (`-stencil-text-effect: reveal` + `spring`).
+  - Removed the duplicate empty-state placeholder icon (`.sf-empty-ic`) under the Antigravity crest and centered the quick-start suggestion chips; verified live across both dark and light themes via `tern shot`.
+
+## [2.2.0] - 2026-12-05
+
+### Added
+- **Native Tern Startup Intro Animation**:
+  - Upgraded `WelcomeEmptyState` in [src/ui-dock.tsx](src/ui-dock.tsx) and [src/surface-styles.ts](src/surface-styles.ts) with a Tern-native startup stage inspired by OMP/Codex/Claude: a drifting braille horizon band (`omp-intro(braille band, ...)` driven by `-stencil-time` over Tern theme tokens), a one-shot per-glyph title reveal (`-stencil-text-effect: reveal` + `-stencil-progress`), an animated connecting halo around the Antigravity emblem that settles once ready, a `starburst` + `kitt` shimmer startup progress row, and direct 1-click **Reconnect** / **Account** buttons if disconnected.
+  - Fully honors `prefers-reduced-motion: reduce`, `.sf-still`, and the `/settings` Motion toggle (`syncMotionStylesheet`).
+
+### Performance & Reliability
+- **Eliminated Spurious Startup & Session-Open Timeout Disconnects**:
+  - Raised cold ACP startup ceiling from `30s` to `90s` (`STARTUP_TIMEOUT_MS` in [src/agent.ts](src/agent.ts)) with stage-aware error diagnostics and a 5s MCP startup hint (`Opening workspace session (3/4 · starting MCP servers)` in [src/ui.tsx](src/ui.tsx)) so cold MCP launches (`uvx`/`npx`) no longer abort startup.
+  - Decoupled read-only `listSessions` timeouts (`60s`, `disconnectOnTimeout: false`) so a slow conversation index scan never kills a healthy ACP session, and removed the eager startup background `loadSessions()` storm (loading `/sessions` cleanly on demand with bounded initial pagination).
+  - Made `session/load` timeouts progress-aware (`60s` inactivity timeout reset on every incoming `session/update`, `180s` hard cap) so large streaming replays never time out mid-stream.
+- **Fast-Resume Session Opening**:
+  - Added `openSessionWithFastResume` in [src/ui.tsx](src/ui.tsx) for `/sessions`, `--conversation`, `--continue`, and reconnect: whenever local snapshot or official brain history already exists on disk (or in memory), `agy-tern` uses fast `session/resume` (typically `<0.3s` vs `18s+` for full ACP replay) with instant local history hydration and automatic fallback to `session/load` when needed.
+
+## [2.1.0] - 2026-12-05
+
+### Security
+- **Release Tarball & Symlink Validation**: Hardened [scripts/install.sh](scripts/install.sh) and [src/updater.ts](src/updater.ts) to verify every tarball entry before extraction, rejecting absolute paths, `..` traversal, symlinks, hardlinks, and device/special files before unpacking.
+- **Symlink-Safe Workspace Bounds**: Added `resolveBoundedWorkspacePath` in [src/files.ts](src/files.ts) using `realpathSync` across workspace roots and `--add-dir` directories, and applied the same bounds check to `openFileInTernSplit` in [src/tern-window.ts](src/tern-window.ts) (preventing symlink escapes outside authorized directories).
+- **Full Command Confirmation Preview**: Expanded the `confirm` modal overlay in [src/panels.tsx](src/panels.tsx) and [src/ui.tsx](src/ui.tsx) to display the complete, untruncated command inside a scrollable `<code lang="sh">` block before launching a command in a Tern split.
+- **Luau Carly Bridge Input Sanitization**: Hardened [tern-plugin/agy-tern-bridge/window.luau](tern-plugin/agy-tern-bridge/window.luau) to strip ANSI/C0 control bytes and newlines in `dispatch` (`sanitize_dispatch_prompt`) and validate branch names against `git check-ref-format` rules in `open_worktree` (`validate_worktree_branch_name`).
+
+### Fixed
+- **Mobile Touch Single-Tap Picker Activation**: Updated `onActivate` across all 9 pickers (`changes`, `find`, `turns`, `queue`, `commands`, `mcp`, `plugins`, `templates`, `tasks`) in [src/panels.tsx](src/panels.tsx) to resolve `event.item` directly with `highlighted` fallback, fixing single-tap touch activation when no prior `onSelect` event fired.
+- **Symlink & Unicode Session Path Matching**: Added `normalizeWorkspacePath` (`realpathSync` + Unicode `NFC`) in [src/picker-nav.ts](src/picker-nav.ts) and [src/panels.tsx](src/panels.tsx) so `/sessions` matches workspace folders consistently across symlinks and macOS/Linux NFC/NFD paths and displays an accurate `This folder` tab count.
+- **Narrow Viewport & Card Layout Polish**:
+  - Stacked submitted follow-up response items vertically inside a `<col gap="sm">` card in [src/transcript-view.tsx](src/transcript-view.tsx) so long question labels and answers wrap cleanly on phones.
+  - Truncated attachment paths longer than 36 characters (`...tail`) in the `/context` **Draft Attachment Token Breakdown** ([src/panels.tsx](src/panels.tsx)).
+  - Added mobile `@media (max-width: 560px)` polish in [src/surface-styles.ts](src/surface-styles.ts) for message body `min-width: 0; max-width: 100%`, composer context label ellipsis, and tighter dock status horizontal padding while preserving desktop/mobile consistency.
+
 ## [2.0.1] - 2026-12-04
 
 ### Improved

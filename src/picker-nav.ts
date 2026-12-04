@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { SessionConfigOption, SessionInfo } from '@agentclientprotocol/sdk';
 import { commandCategory, filterCommands, type Command } from './commands';
@@ -135,6 +136,16 @@ export function sessionRowMatchesQuery(
   return { matched: false, chatOnlyMatch: false };
 }
 
+/** Resolve symlinks and normalize Unicode form so macOS/Linux workspace paths match reliably. */
+export function normalizeWorkspacePath(target: string): string {
+  const resolved = resolve(target);
+  try {
+    return realpathSync(resolved).normalize('NFC');
+  } catch {
+    return resolved.normalize('NFC');
+  }
+}
+
 export function filterSessionRows(
   rows: readonly SessionInfo[],
   localNames: ReadonlyMap<string, string | undefined>,
@@ -144,12 +155,12 @@ export function filterSessionRows(
   query: string,
   filterOpts?: SessionFilterOptions,
 ): SessionInfo[] {
-  const cleanCwd = filterOpts?.currentCwd ? resolve(filterOpts.currentCwd) : undefined;
+  const cleanCwd = filterOpts?.currentCwd ? normalizeWorkspacePath(filterOpts.currentCwd) : undefined;
   return rows
     .filter(row => {
       if (pickerTab === 'named') return !!localNames.get(row.sessionId);
       if (pickerTab === 'workspace' && cleanCwd) {
-        return row.sessionId === activeSessionId || (typeof row.cwd === 'string' && resolve(row.cwd) === cleanCwd);
+        return row.sessionId === activeSessionId || (typeof row.cwd === 'string' && normalizeWorkspacePath(row.cwd) === cleanCwd);
       }
       return true;
     })
@@ -476,8 +487,19 @@ export function buildPickerModel(input: PickerModelInput): PickerModel {
         workspaceRows.set(input.activeSessionId, activeRow);
         allRowsMap.set(input.activeSessionId, activeRow);
       }
-      const sourceRows = pickerTab === 'workspace' ? [...workspaceRows.values()] : [...allRowsMap.values()];
-      const namedRowsCount = [...allRowsMap.values()].filter(row => !!input.localNames.get(row.sessionId)).length;
+      const workspaceValues = [...workspaceRows.values()];
+      const allValues = [...allRowsMap.values()];
+      const sourceRows = pickerTab === 'workspace' ? workspaceValues : allValues;
+      const workspaceCount = filterSessionRows(
+        workspaceValues,
+        input.localNames,
+        input.activeSessionId,
+        input.sessionTitle,
+        'workspace',
+        '',
+        { currentCwd: cwd },
+      ).length;
+      const namedRowsCount = allValues.filter(row => !!input.localNames.get(row.sessionId)).length;
       const filtered = filterSessionRows(
         sourceRows,
         input.localNames,
@@ -496,7 +518,7 @@ export function buildPickerModel(input: PickerModelInput): PickerModel {
         kind: 'sessions',
         tabIds: ['workspace', 'all', 'named'],
         tabs: [
-          { id: 'workspace', label: 'This folder', count: workspaceRows.size },
+          { id: 'workspace', label: 'This folder', count: workspaceCount },
           { id: 'all', label: 'All workspaces', count: allRowsMap.size },
           { id: 'named', label: 'Local named', count: namedRowsCount },
         ],

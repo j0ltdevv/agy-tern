@@ -353,8 +353,11 @@ const connection = agent({ name: 'local-protocol-fixture' })
       _meta: { antigravity: { tier: { name: 'Synthetic Pro', id: 'synthetic-pro' } } },
     };
   })
-  .onRequest(methods.agent.session.list, ({ params }) => {
+  .onRequest(methods.agent.session.list, async ({ params }) => {
     listed.push(params);
+    if (scenario.startsWith('agy-tern-slow-list-')) {
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 1_400));
+    }
     const foreign = { sessionId: 'foreign-workspace', cwd: join(process.cwd(), 'nested'), title: 'Synthetic other workspace' };
     if (scenario.startsWith('agy-tern-list-pages-')) {
       if (params.cursor === undefined) return { sessions: [foreign], nextCursor: 'matching-page' };
@@ -394,7 +397,15 @@ const connection = agent({ name: 'local-protocol-fixture' })
       sessionId: 'another-session',
       update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Foreign replay text.' } },
     });
-    for (const notification of target.history) await client.notify(methods.client.session.update, notification);
+    for (const notification of target.history) {
+      if (scenario.startsWith('agy-tern-streaming-load-')) {
+        await new Promise(resolveDelay => setTimeout(resolveDelay, 550));
+      }
+      await client.notify(methods.client.session.update, notification);
+    }
+    if (scenario.startsWith('agy-tern-streaming-load-')) {
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 550));
+    }
     if (target.availableCommands.length) {
       await client.notify(methods.client.session.update, {
         sessionId: params.sessionId,

@@ -27,9 +27,11 @@ import {
 import type { AccountTier, AgentAuthentication, AgentEvents, AgentMetadata, AgentOptions, AgentSession, ElicitationPrompt, ImageAttachment, ListSessionsOptions, ResourceAttachment } from './contracts';
 import pkg from '../package.json';
 
-const STARTUP_TIMEOUT_MS = 30_000;
+const STARTUP_TIMEOUT_MS = 90_000;
 const CANCEL_WRITE_TIMEOUT_MS = 1_000;
-const SESSION_REQUEST_TIMEOUT_MS = 30_000;
+const SESSION_REQUEST_IDLE_TIMEOUT_MS = 60_000;
+const SESSION_REQUEST_MAX_TIMEOUT_MS = 180_000;
+const LIST_SESSIONS_TIMEOUT_MS = 60_000;
 const SHUTDOWN_GRACE_MS = 500;
 const TERMINATE_TIMEOUT_MS = 1_000;
 const AUTH_HELP = 'Authenticate with the official CLI using `agy acp --login` or interactive `agy`, then try again.';
@@ -186,6 +188,12 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
   let cancellation: Promise<void> | undefined;
   let configMutation: Promise<void> | undefined;
   let lifecycleMutation: Promise<void> | undefined;
+  let activeSessionRequestTouch: (() => void) | undefined;
+  let currentStartupStage: 'spawning' | 'initializing' | 'opening_session' = 'spawning';
+  const startupTimeoutMs = Math.max(1_000, options.startupTimeoutMs ?? STARTUP_TIMEOUT_MS);
+  const sessionRequestIdleMs = Math.max(1_000, options.sessionRequestTimeoutMs ?? SESSION_REQUEST_IDLE_TIMEOUT_MS);
+  const sessionRequestMaxMs = Math.max(sessionRequestIdleMs * 3, SESSION_REQUEST_MAX_TIMEOUT_MS);
+  const listSessionsTimeoutMs = Math.max(1_000, options.listSessionsTimeoutMs ?? LIST_SESSIONS_TIMEOUT_MS);
   const startupSession: PendingSession = { updates: [] };
   let pendingSession: PendingSession | undefined = startupSession;
   let capabilities: AgentSession['capabilities'] = {
@@ -274,6 +282,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     if (pendingSession) {
       if (!pendingSession.targetId || notification.sessionId === pendingSession.targetId) {
         pendingSession.updates.push(notification);
+        activeSessionRequestTouch?.();
       }
       return;
     }
@@ -437,8 +446,14 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
   });
 
   const startupTimer = setTimeout(() => {
-    disconnect(new Error('Antigravity ACP startup timed out after 30 seconds during initialize/session/new.'));
-  }, STARTUP_TIMEOUT_MS);
+    const secs = Math.round(startupTimeoutMs / 1_000);
+    const stageDetail = currentStartupStage === 'opening_session'
+      ? 'opening session (MCP servers or workspace initialization may be slow)'
+      : currentStartupStage === 'initializing'
+        ? 'ACP initialize handshake'
+        : 'spawning agy process';
+    disconnect(new Error(`Antigravity ACP startup timed out after ${secs}s during ${stageDetail}.`));
+  }, startupTimeoutMs);
   options.signal?.addEventListener('abort', onAbort, { once: true });
   if (options.signal?.aborted) onAbort();
 
@@ -518,6 +533,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     }, { once: true });
     if (connection.signal.aborted) disconnect(connection.signal.reason);
     assertOpen();
+    currentStartupStage = 'initializing';
     events.connectionStage?.('initializing');
     const initialized = await connection.agent.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,
@@ -558,6 +574,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     const systemPromptMetaParam = capabilities.appendSystemPrompt && options.appendSystemPrompt
       ? { _meta: { antigravity: { systemPrompt: { append: options.appendSystemPrompt } } } }
       : {};
+    currentStartupStage = 'opening_session';
     events.connectionStage?.('opening_session');
     const session = await connection.agent.request(methods.agent.session.new, {
       cwd,
@@ -580,22 +597,65 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
 
   const agentConnection = connection;
 
-  async function sessionRequest<T>(request: (requestOptions: SendRequestOptions) => Promise<T>): Promise<T> {
+  async function sessionRequest<T>(
+    request: (requestOptions: SendRequestOptions) => Promise<T>,
+    opts?: {
+      disconnectOnTimeout?: boolean;
+      idleTimeoutMs?: number;
+      maxTimeoutMs?: number;
+      trackProgress?: boolean;
+      label?: string;
+    },
+  ): Promise<T> {
+    const idleTimeoutMs = opts?.idleTimeoutMs ?? sessionRequestIdleMs;
+    const maxTimeoutMs = Math.max(idleTimeoutMs, opts?.maxTimeoutMs ?? sessionRequestMaxMs);
+    const disconnectOnTimeout = opts?.disconnectOnTimeout ?? true;
+    const label = opts?.label ?? 'session lifecycle request';
     const controller = new AbortController();
     const deadline = Promise.withResolvers<never>();
-    const timer = setTimeout(() => {
-      const error = new Error('Antigravity ACP session lifecycle request timed out after 30 seconds.');
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+
+    const failTimeout = (reason: string): void => {
+      if (settled) return;
+      settled = true;
+      const error = new Error(reason);
       deadline.reject(error);
       controller.abort(error);
-      disconnect(error);
-    }, SESSION_REQUEST_TIMEOUT_MS);
+      if (disconnectOnTimeout) disconnect(error);
+    };
+
+    const armIdleTimer = (): void => {
+      if (idleTimer) clearTimeout(idleTimer);
+      if (settled) return;
+      idleTimer = setTimeout(() => {
+        failTimeout(`Antigravity ACP ${label} timed out after ${Math.round(idleTimeoutMs / 1_000)}s of inactivity.`);
+      }, idleTimeoutMs);
+    };
+
+    armIdleTimer();
+    const maxTimer = maxTimeoutMs > idleTimeoutMs
+      ? setTimeout(() => {
+        failTimeout(`Antigravity ACP ${label} exceeded ${Math.round(maxTimeoutMs / 1_000)}s maximum duration.`);
+      }, maxTimeoutMs)
+      : undefined;
+    const prevTouch = activeSessionRequestTouch;
+    if (opts?.trackProgress) {
+      activeSessionRequestTouch = () => {
+        if (!settled) armIdleTimer();
+      };
+    }
+
     try {
       return await Promise.race([
         request({ cancellationSignal: controller.signal, stopWaitingOnCancel: true }),
         deadline.promise,
       ]);
     } finally {
-      clearTimeout(timer);
+      settled = true;
+      if (idleTimer) clearTimeout(idleTimer);
+      if (maxTimer) clearTimeout(maxTimer);
+      if (opts?.trackProgress) activeSessionRequestTouch = prevTouch;
     }
   }
 
@@ -608,11 +668,19 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
       ? (cursor === undefined ? {} : { cursor })
       : (cursor === undefined ? { cwd } : { cwd, cursor });
     try {
-      const response = await sessionRequest((requestOptions) => agentConnection.agent.request(
-        methods.agent.session.list,
-        params,
-        requestOptions,
-      ));
+      const response = await sessionRequest(
+        (requestOptions) => agentConnection.agent.request(
+          methods.agent.session.list,
+          params,
+          requestOptions,
+        ),
+        {
+          disconnectOnTimeout: false,
+          idleTimeoutMs: listSessionsTimeoutMs,
+          maxTimeoutMs: listSessionsTimeoutMs,
+          label: 'session/list',
+        },
+      );
       if (!Array.isArray(response?.sessions)) {
         throw new Error('Invalid Antigravity ACP session/list response: missing sessions.');
       }
@@ -675,6 +743,9 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
         }
         commitSession(response.sessionId, response.configOptions ?? [], staged, parseTier(response?._meta));
       }
+    }, {
+      trackProgress: mode === 'load',
+      label: mode === 'load' ? 'session/load' : mode === 'resume' ? 'session/resume' : 'session/new',
     }).catch((cause: unknown) => {
       throw failure ?? explainError(cause, stderrTail);
     }).finally(() => {

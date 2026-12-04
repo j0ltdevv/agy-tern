@@ -114,6 +114,9 @@ export interface AgentOptions {
   additionalDirectories?: readonly string[];
   agentName?: string;
   appendSystemPrompt?: string;
+  startupTimeoutMs?: number;
+  sessionRequestTimeoutMs?: number;
+  listSessionsTimeoutMs?: number;
 }
 
 export function terminalLoginProblem(method: AuthMethodTerminal): string | undefined {

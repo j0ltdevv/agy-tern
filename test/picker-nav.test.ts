@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
+  buildPickerModel,
   filterCommandsForTab,
   filterMcpServers,
   filterPluginsList,
   filterSessionRows,
+  normalizeWorkspacePath,
   sessionRowMatchesQuery,
   stepPickerKey,
 } from '../src/picker-nav';
@@ -90,5 +95,66 @@ describe('picker navigation and filters', () => {
       currentCwd: '/repo',
       previews,
     }).map(r => r.sessionId)).toEqual(['s4']);
+  });
+
+  test('matches workspace sessions across symlinks, Unicode NFC/NFD paths, and reports accurate folder tab count', () => {
+    const base = mkdtempSync(join(tmpdir(), 'agy-tern-picker-nav-'));
+    try {
+      const realDir = join(base, 'real-project');
+      const linkDir = join(base, 'link-project');
+      mkdirSync(realDir, { recursive: true });
+      symlinkSync(realDir, linkDir);
+
+      expect(normalizeWorkspacePath(linkDir)).toBe(normalizeWorkspacePath(realDir));
+      expect(normalizeWorkspacePath(join(base, 'caf\u00e9'))).toBe(normalizeWorkspacePath(join(base, 'cafe\u0301')));
+
+      const rows = [
+        { sessionId: 's-link', cwd: linkDir, title: 'Symlink session', updatedAt: '2026-12-05T01:00:00Z' },
+        { sessionId: 's-other', cwd: join(base, 'other'), title: 'Other workspace', updatedAt: '2026-12-05T02:00:00Z' },
+      ];
+      expect(filterSessionRows(rows, new Map(), 's-active', id => id, 'workspace', '', {
+        currentCwd: realDir,
+      }).map(r => r.sessionId)).toEqual(['s-link']);
+
+      const unicodeRows = [
+        { sessionId: 's-nfc', cwd: join(base, 'caf\u00e9'), title: 'NFC', updatedAt: '2026-12-05T01:00:00Z' },
+        { sessionId: 's-nfd', cwd: join(base, 'cafe\u0301'), title: 'NFD', updatedAt: '2026-12-05T02:00:00Z' },
+      ];
+      expect(filterSessionRows(unicodeRows, new Map(), 's-active', id => id, 'workspace', '', {
+        currentCwd: join(base, 'caf\u00e9'),
+      }).map(r => r.sessionId)).toEqual(['s-nfd', 's-nfc']);
+
+      const model = buildPickerModel(
+        {
+          panel: { kind: 'sessions' },
+          cwd: realDir,
+          query: '',
+          pickerTab: 'workspace',
+          pickerSelected: '',
+          commands: [],
+          mcpServers: [],
+          pluginsList: [],
+          agentsList: [],
+          templatesList: [],
+          entries: [],
+          entriesRevision: 0,
+          sessionDiffs: [],
+          gitChanges: [],
+          listedSessions: rows,
+          allListedSessions: rows,
+          activeSessionId: '',
+          sessionInfo: new Map(),
+          localNames: new Map(),
+          sessionTitle: id => id,
+        },
+      );
+      expect(model?.kind).toBe('sessions');
+      if (model?.kind === 'sessions') {
+        expect(model.tabs.find(t => t.id === 'workspace')?.count).toBe(1);
+        expect(model.tabs.find(t => t.id === 'all')?.count).toBe(2);
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });

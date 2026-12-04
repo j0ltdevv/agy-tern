@@ -12,6 +12,7 @@ import { ToolBody, type InspectTarget } from './transcript-view';
 export interface WelcomeEmptyStateProps {
   readonly useNativeChat: boolean;
   readonly compactEmpty: boolean;
+  readonly workspaceName?: string;
   readonly agent: AgentSession | undefined;
   readonly disconnected: boolean;
   readonly permission: PermissionPrompt | undefined;
@@ -19,51 +20,61 @@ export interface WelcomeEmptyStateProps {
   readonly hudAgeMs: number;
   readonly antigravityLogoBlob?: string;
   readonly rowsNow: number;
+  readonly hideSuggestions?: boolean;
   readonly onOpenSettings: () => void;
   readonly onOpenSessions: () => void;
   readonly onOpenChanges: () => void;
   readonly onSubmitExplain: () => void;
+  readonly onReconnect?: () => void;
+  readonly onOpenAccount?: () => void;
 }
 
 export function WelcomeEmptyState(props: WelcomeEmptyStateProps): JSX.Element {
-  return <col key="empty-wrap" {...(props.useNativeChat ? ({ chatPart: 'welcome' } as Record<string, unknown>) : {})}
+  const connecting = !props.agent && !props.disconnected;
+  const showIntroStage = props.rowsNow >= 14;
+  const heroTitle = props.agent
+    ? (props.workspaceName ? `Antigravity · ${props.workspaceName}` : 'Antigravity')
+    : props.disconnected
+      ? 'Antigravity unavailable'
+      : 'Antigravity';
+  return <col key="empty-wrap"
+    role={connecting ? 'agy.welcome.connecting' : 'agy.welcome'}
+    {...(props.useNativeChat ? ({ chatPart: 'welcome' } as Record<string, unknown>) : {})}
     gap={props.compactEmpty ? 'sm' : 'md'} align="center">
-    {!props.agent && !props.disconnected && <row key="startup-progress" gap="sm" align="center">
-      <spinner style="orbit" />
-      <shimmer mode="classic" text={props.connectionLabel} />
+    {showIntroStage && <row key="intro-burst" role="agy.welcome.burst" aria="Antigravity startup wave">
+      <spacer size="lg" />
+    </row>}
+    {showIntroStage && <row key="intro-sky" role="agy.welcome.sky" align="center" justify="center" aria="Antigravity startup horizon">
+      <spacer size="lg" />
+    </row>}
+    {showIntroStage && props.antigravityLogoBlob && <avatar key="agy-brand" role="agy.brand.avatar" variant="square" size="lg"
+      blob={props.antigravityLogoBlob} text="AG" seed="antigravity" title="Antigravity (agy acp)" />}
+    {showIntroStage && <row key="intro-flux" role="agy.welcome.flux" align="center" justify="center" aria="Antigravity status filament">
+      <spacer size="xs" />
+    </row>}
+    {showIntroStage && <text key="intro-title" role="agy.welcome.title">
+      <span s="strong">{heroTitle}</span>
+    </text>}
+    {connecting && <row key="startup-progress" role="agy.welcome.progress" gap="sm" align="center">
+      <spinner style="starburst" />
+      <shimmer mode="kitt" text={props.connectionLabel} />
       <elapsed age={props.hudAgeMs} />
     </row>}
-    {props.antigravityLogoBlob
-      ? <>
-        <avatar key="agy-brand" role="agy.brand.avatar" variant="square"
-          size={props.compactEmpty ? 'md' : 'lg'}
-          blob={props.antigravityLogoBlob} text="AG" seed="antigravity" title="Antigravity (agy acp)" />
-        <col gap="xs" align="center">
-          <text><span s="strong">{props.agent ? (props.compactEmpty ? 'Antigravity' : 'Ask Antigravity about this project') : props.disconnected ? 'Antigravity is unavailable' : 'Connecting to Antigravity'}</span></text>
-          <text><span s="muted">{props.compactEmpty
-            ? (props.agent ? 'Type / for commands or @ for files.' : props.disconnected ? 'Open /account to sign in.' : props.connectionLabel)
-            : (props.agent
-              ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries).'
-              : props.disconnected
-                ? 'Open /account to sign in, or Quit to return to your shell.'
-                : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')}</span></text>
-        </col>
-      </>
-      : <empty icon="tern"
-        title={props.agent ? (props.compactEmpty ? 'Antigravity' : 'Ask Antigravity about this project') : props.disconnected ? 'Antigravity is unavailable' : 'Connecting to Antigravity'}
-        text={props.compactEmpty
-          ? (props.agent ? 'Type / for commands or @ for files.' : props.disconnected ? 'Open /account to sign in.' : props.connectionLabel)
-          : (props.agent
-            ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries). Thoughts, diffs, and one-time approvals appear here.'
-            : props.disconnected
-              ? 'Open /account to sign in, or Quit to return to your shell.'
-              : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')} />}
-    {props.agent && !props.disconnected && !props.permission && props.rowsNow >= 20 && <suggestions variant="chips"
-      items={props.compactEmpty ? [
-        { id: 'explain', text: 'Summarize project', icon: 'compass' },
-        { id: 'sessions', text: '/sessions', icon: 'history' },
-        { id: 'settings', text: '/settings', icon: 'settings' },
-      ] : [
+    <empty icon={showIntroStage ? (props.antigravityLogoBlob ? undefined : 'tern') : undefined}
+      title={props.agent ? 'Ask Antigravity about this project' : props.disconnected ? 'Connection closed' : 'Preparing workspace session'}
+      text={props.compactEmpty || props.hideSuggestions
+        ? (props.agent ? 'Type / for commands or @ to attach files, directories, and images.' : props.disconnected ? 'Reconnect or open /account to sign in.' : props.connectionLabel)
+        : (props.agent
+          ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries). Thoughts, diffs, and one-time approvals appear here.'
+          : props.disconnected
+            ? 'Reconnect to restart the official agy ACP session, or open /account to check sign-in.'
+            : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')} />
+    {props.disconnected && (props.onReconnect || props.onOpenAccount) && <row key="reconnect-actions" gap="sm" align="center">
+      {props.onReconnect && <button size="sm" variant="primary" icon="repeat" onClick={props.onReconnect}>Reconnect</button>}
+      {props.onOpenAccount && <button size="sm" variant="quiet" icon="user" onClick={props.onOpenAccount}>Account</button>}
+    </row>}
+    {props.agent && !props.disconnected && !props.permission && !props.hideSuggestions && props.rowsNow >= 20 && <suggestions variant="chips"
+      items={[
         { id: 'explain', text: 'Summarize this project structure', icon: 'compass' },
         { id: 'changes', text: 'Review /changes', icon: 'diff' },
         { id: 'settings', text: 'Open /settings', icon: 'settings' },

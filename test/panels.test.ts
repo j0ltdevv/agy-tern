@@ -4,6 +4,8 @@ import { DEFAULT_PREFS } from '../src/prefs';
 import type { ToolStep } from '../src/model';
 import { computeResponsiveLayout } from '../src/ui-format';
 import { renderActivePanel, type Panel, type PanelRenderContext } from '../src/panels';
+import { WelcomeEmptyState } from '../src/ui-dock';
+import { AGY_MOTION_CSS, COMPOSER_LAYOUT_CSS } from '../src/surface-styles';
 import { cachedPathExists, Entry, type EntryCallbacks } from '../src/transcript-view';
 
 function baseContext(panel: Panel): PanelRenderContext {
@@ -754,5 +756,111 @@ describe('panel renderers & transcript view helpers', () => {
     const mcpReloadCtx = baseContext({ kind: 'mcp' });
     mcpReloadCtx.onReloadMcpSession = () => {};
     expect(JSON.stringify(renderActivePanel(mcpReloadCtx))).toContain('Reload MCP');
+  });
+
+  test('picker onActivate resolves event.item directly for mobile touch activation and truncates long context paths', () => {
+    const chosenCommands: string[] = [];
+    const cmdCtx = baseContext({ kind: 'commands' });
+    cmdCtx.commands = [
+      { name: 'sessions', local: 'sessions', description: 'Browse sessions' },
+      { name: 'usage', local: 'usage', description: 'Usage and quota' },
+      { name: 'settings', local: 'settings', description: 'Preferences' },
+    ];
+    cmdCtx.pickerSelected = '';
+    cmdCtx.onChooseCommand = cmd => {
+      chosenCommands.push(cmd.name);
+    };
+    const cmdNode = renderActivePanel(cmdCtx) as unknown as {
+      handlers: { onActivate?: (event: { item: string }) => void };
+    };
+    cmdNode.handlers.onActivate?.({ item: 'usage' });
+    cmdNode.handlers.onActivate?.({ item: 'settings' });
+    expect(chosenCommands).toEqual(['usage', 'settings']);
+
+    const toggledMcp: Array<{ name: string; enable: boolean }> = [];
+    const mcpCtx = baseContext({ kind: 'mcp' });
+    mcpCtx.mcpServers = [
+      { name: 'alpha', type: 'stdio', status: 'enabled', target: 'npx alpha' },
+      { name: 'beta', type: 'stdio', status: 'disabled', target: 'npx beta' },
+    ];
+    mcpCtx.pickerSelected = '';
+    mcpCtx.onToggleMcp = (name, enable) => {
+      toggledMcp.push({ name, enable });
+    };
+    const mcpNode = renderActivePanel(mcpCtx) as unknown as {
+      handlers: { onActivate?: (event: { item: string }) => void };
+    };
+    mcpNode.handlers.onActivate?.({ item: 'beta' });
+    expect(toggledMcp).toEqual([{ name: 'beta', enable: true }]);
+
+    const contextCtx = baseContext({ kind: 'context' });
+    const longPath = 'src/very/deeply/nested/workspace/directory/component-file.tsx';
+    contextCtx.draftBudget = {
+      draftTokens: 20,
+      attachmentTokens: 120,
+      totalEstimatedTokens: 140,
+      level: 'ok',
+      entries: [{ kind: 'file', path: longPath, bytes: 480, estimatedTokens: 120, capped: false }],
+    };
+    const contextJson = JSON.stringify(renderActivePanel(contextCtx));
+    expect(contextJson).toContain(`file: ...${longPath.slice(-33)}`);
+    expect(contextJson).not.toContain(`file: ${longPath}`);
+  });
+
+  test('WelcomeEmptyState renders native startup intro stage, connecting progress, and disconnect reconnect actions', () => {
+    const connectingJson = JSON.stringify(WelcomeEmptyState({
+      useNativeChat: false,
+      compactEmpty: false,
+      workspaceName: 'agy-tern',
+      agent: undefined,
+      disconnected: false,
+      permission: undefined,
+      connectionLabel: 'Opening workspace session (3/4)',
+      hudAgeMs: 1_200,
+      antigravityLogoBlob: 'blob-logo',
+      rowsNow: 40,
+      onOpenSettings: () => {},
+      onOpenSessions: () => {},
+      onOpenChanges: () => {},
+      onSubmitExplain: () => {},
+      onReconnect: () => {},
+      onOpenAccount: () => {},
+    }));
+    expect(connectingJson).toContain('"role":"agy.welcome.connecting"');
+    expect(connectingJson).toContain('"role":"agy.welcome.burst"');
+    expect(connectingJson).toContain('"role":"agy.welcome.sky"');
+    expect(connectingJson).toContain('"role":"agy.welcome.flux"');
+    expect(connectingJson).toContain('"role":"agy.brand.avatar"');
+    expect(connectingJson).toContain('"role":"agy.welcome.title"');
+    expect(connectingJson).toContain('"role":"agy.welcome.progress"');
+    expect(connectingJson).toContain('"style":"starburst"');
+    expect(connectingJson).toContain('"mode":"kitt"');
+    expect(connectingJson).toContain('"k":"spacer"');
+
+    const disconnectedJson = JSON.stringify(WelcomeEmptyState({
+      useNativeChat: false,
+      compactEmpty: false,
+      workspaceName: 'agy-tern',
+      agent: undefined,
+      disconnected: true,
+      permission: undefined,
+      connectionLabel: 'Disconnected',
+      hudAgeMs: 0,
+      antigravityLogoBlob: 'blob-logo',
+      rowsNow: 40,
+      onOpenSettings: () => {},
+      onOpenSessions: () => {},
+      onOpenChanges: () => {},
+      onSubmitExplain: () => {},
+      onReconnect: () => {},
+      onOpenAccount: () => {},
+    }));
+    expect(disconnectedJson).toContain('"role":"agy.welcome"');
+    expect(disconnectedJson).toContain('Reconnect');
+    expect(disconnectedJson).toContain('Account');
+
+    expect(COMPOSER_LAYOUT_CSS).toContain('omp-intro(braille band');
+    expect(AGY_MOTION_CSS).toContain('-stencil-text-effect: reveal');
+    expect(AGY_MOTION_CSS).toContain('-stencil-time: 60s');
   });
 });

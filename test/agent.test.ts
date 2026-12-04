@@ -984,4 +984,28 @@ describe('official ACP subprocess boundary', () => {
       {},
     ]);
   });
+
+  test('does not disconnect healthy session when listSessions times out and resets idle timeout while loadSession streams', async () => {
+    const slowListObs = observer();
+    const slowListSession = await connectAgent(
+      { cwd: await workspace('slow-list'), executable: fixture, listSessionsTimeoutMs: 1_000 },
+      slowListObs.events,
+    );
+    sessions.push(slowListSession);
+    await expect(slowListSession.listSessions()).rejects.toThrow(/session\/list timed out/i);
+    // Wait past the fixture's 1.4s late response to prove a late reply neither throws nor disconnects.
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 600));
+    await expect(slowListSession.prompt('still alive after slow list')).resolves.toBe('end_turn');
+    expect(await nextText(slowListObs)).toBe('Synthetic fixture reply: still alive after slow list');
+
+    const streamLoadObs = observer();
+    const streamLoadSession = await connectAgent(
+      { cwd: await workspace('streaming-load'), executable: fixture, sessionRequestTimeoutMs: 1_000 },
+      streamLoadObs.events,
+    );
+    sessions.push(streamLoadSession);
+    // Fixture takes ~1.65s across 3 staggered chunks (> 1.0s idle timeout), but each chunk resets the idle timer.
+    await expect(streamLoadSession.loadSession('fixture-planning')).resolves.toBeUndefined();
+    expect(streamLoadSession.sessionId).toBe('fixture-planning');
+  });
 });

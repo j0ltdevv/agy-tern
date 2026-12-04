@@ -330,7 +330,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     if (followedSplitKeys.has(dedupeKey)) return;
     if (followedSplitKeys.size >= 128) followedSplitKeys.clear();
     followedSplitKeys.add(dedupeKey);
-    void openInTernSplit(options.cwd, targetPath, { mode: 'preview', ...(targetLine ? { line: targetLine } : {}) }).catch(() => {});
+    void openInTernSplit(options.cwd, targetPath, { mode: 'preview', ...(targetLine ? { line: targetLine } : {}), extraDirs: options.additionalDirectories }).catch(() => {});
   }
 
   let listedSessions: SessionInfo[] = [];
@@ -348,6 +348,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let connectionStage: ConnectionStage | undefined;
   let connectStartedAt: number | undefined;
   let startupSyncingConfig = false;
+  const composerDockedSessions = new Set<string>();
   const externalTranscriptStores = new Map<string, TranscriptStore>();
   let lastWorkspaceIndexAt = 0;
   let sessionOperation: string | undefined;
@@ -1026,6 +1027,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     targetSessionId: string,
     fallback: Conversation | undefined,
     mode: 'load' | 'resume',
+    preloadedDisk?: { entries: TranscriptEntry[]; truncated: boolean },
   ): Promise<void> {
     const currentConv = stateManager.getConversation();
     if (quitting || stateManager.activeSessionId !== targetSessionId || hasRichConversationHistory(currentConv)) return;
@@ -1034,14 +1036,15 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       render();
       return;
     }
-    const [cache, brain] = await Promise.all([
-      transcriptStore.load(targetSessionId),
-      readOfficialBrainTranscript(targetSessionId),
-    ]);
+    const disk = preloadedDisk ?? selectRicherTranscript(
+      ...(await Promise.all([
+        transcriptStore.load(targetSessionId),
+        readOfficialBrainTranscript(targetSessionId),
+      ])),
+    );
     if (quitting || stateManager.activeSessionId !== targetSessionId || replayCoordinator.currentToken !== token) return;
     const liveConv = stateManager.getConversation();
     if (hasRichConversationHistory(liveConv)) return;
-    const disk = selectRicherTranscript(cache, brain);
     const preNoticeEntryCount = liveConv.entries.filter(entry => entry.type !== 'notice').length;
     const hadDiskEntries = Boolean(disk && disk.entries.length > preNoticeEntryCount);
     if (hadDiskEntries && disk) {
@@ -1081,6 +1084,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     targetSessionId: string,
     fallback: Conversation | undefined,
     mode: 'load' | 'resume',
+    preloadedDisk?: { entries: TranscriptEntry[]; truncated: boolean },
   ): void {
     replayCoordinator.markRpcResolved(token, (info: ReplaySettledInfo) => {
       void (async () => {
@@ -1088,7 +1092,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         const placeholderId = replayPlaceholderId;
         replayPlaceholderId = undefined;
         if (placeholderId) stateManager.getConversation().removeNotice(placeholderId);
-        await hydrateSessionHistoryFallback(info.token, info.sessionId, fallback, mode);
+        await hydrateSessionHistoryFallback(info.token, info.sessionId, fallback, mode, preloadedDisk);
         if (quitting || stateManager.activeSessionId !== targetSessionId) return;
         if (!busy && !sessionOperation && !disconnected && !agentConnecting) phase = 'Ready';
         render();
@@ -1223,7 +1227,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     try {
       const info = statSync(abs);
       if (info.isDirectory()) {
-        void listDirectoryEntriesPreview(options.cwd, abs).then(pv => {
+        void listDirectoryEntriesPreview(options.cwd, abs, 120, options.additionalDirectories).then(pv => {
           if (!quitting) openInspect(pv.path, { type: 'dir', preview: pv }, pv.path);
         }).catch(err => {
           if (!quitting) showToast('Cannot inspect directory', err instanceof Error ? err.message : label);
@@ -1237,7 +1241,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       openInspect(basename(label), { type: 'image-path', path: abs }, subtitle);
       return;
     }
-    void readWorkspaceTextPreview(options.cwd, abs).then(pv => {
+    void readWorkspaceTextPreview(options.cwd, abs, 64 * 1024, options.additionalDirectories).then(pv => {
       if (!quitting) openInspect(basename(label), { type: 'file', path: pv.path, content: pv.text, truncated: pv.truncated }, subtitle);
     }).catch(err => {
       if (!quitting) showToast('Cannot open file', err instanceof Error ? err.message : label);
@@ -1457,7 +1461,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const task = (async () => {
       let cursor = append ? (allWorkspaces ? allNextSessionsCursor : nextSessionsCursor) : undefined;
       const rows = new Map((append ? (allWorkspaces ? allListedSessions : listedSessions) : []).map(row => [row.sessionId, row]));
-      const maxPages = append ? 1 : 5;
+      const maxPages = append ? 1 : 2;
       for (let page = 0; page < maxPages; page++) {
         const response = await active.listSessions(cursor, allWorkspaces ? { allWorkspaces: true } : undefined);
         if (quitting) return;
@@ -1884,7 +1888,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   }
 
   function openSplit(filePath: string, line?: number): void {
-    void openInTernSplit(options.cwd, filePath, { line }).then(result => {
+    void openInTernSplit(options.cwd, filePath, { line, extraDirs: options.additionalDirectories }).then(result => {
       if (quitting) return;
       if (result.ok && result.target) showToast('Opened in Tern split', formatPathLabel(result.target, options.cwd));
       else showToast('Could not open Tern split', result.error ?? 'Unknown error');
@@ -2115,7 +2119,10 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     switch (stage) {
       case 'spawning': return 'Starting agy process (1/4)';
       case 'initializing': return 'Checking ACP & account auth (2/4)';
-      case 'opening_session': return 'Opening workspace session (3/4)';
+      case 'opening_session':
+        return connectStartedAt !== undefined && Date.now() - connectStartedAt >= 5_000
+          ? 'Opening workspace session (3/4 · starting MCP servers)'
+          : 'Opening workspace session (3/4)';
       case 'syncing_config': return 'Syncing model & mode (4/4)';
       default: return phase || 'Connecting to Antigravity';
     }
@@ -2216,11 +2223,13 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   function promptRunCommand(command: string): void {
     const trimmed = command.trim();
     if (!trimmed || permissions.length || quitting) return;
-    const preview = trimmed.replace(/\s+/g, ' ').slice(0, 120);
+    const preview = trimmed.replace(/\s+/g, ' ').slice(0, 48);
     openPanel({
       kind: 'confirm',
       title: 'Run command in Tern split?',
-      detail: `Executes in ${options.cwd}: ${preview}${trimmed.length > 120 ? '...' : ''}`,
+      detail: `Executes in ${options.cwd} via /bin/sh -lc (review full command below):`,
+      code: trimmed,
+      codeLang: 'sh',
       actionLabel: 'Run in split',
       returnTo: panel,
       onConfirm: () => {
@@ -2230,28 +2239,75 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         surface?.focus(DOCK_DRAFT_ID);
         void runCommandInTernSplit(options.cwd, trimmed).then(result => {
           if (quitting) return;
-          if (result.ok) showToast('Running in Tern split', preview.slice(0, 48));
+          if (result.ok) showToast('Running in Tern split', preview);
           else showToast('Could not run in Tern split', result.error ?? 'Unknown error');
         });
       },
     });
   }
 
+  async function openSessionWithFastResume(
+    connected: AgentSession,
+    id: string,
+    requestedMode?: 'load' | 'resume',
+  ): Promise<void> {
+    const cached = stateManager.getCachedConversation(id);
+    let preloadedDisk: { entries: TranscriptEntry[]; truncated: boolean } | undefined;
+    let mode: 'load' | 'resume';
+    if (requestedMode) {
+      mode = requestedMode;
+    } else if (connected.capabilities.resumeSession && connected.resumeSession) {
+      if (cached && hasRichConversationHistory(cached)) {
+        mode = 'resume';
+      } else {
+        const [cache, brain] = await Promise.all([
+          transcriptStore.load(id),
+          readOfficialBrainTranscript(id),
+        ]);
+        const disk = selectRicherTranscript(cache, brain);
+        if (disk && disk.entries.length > 0) {
+          preloadedDisk = disk;
+          mode = 'resume';
+        } else {
+          mode = connected.capabilities.loadSession ? 'load' : 'resume';
+        }
+      }
+    } else {
+      mode = connected.capabilities.loadSession ? 'load' : 'resume';
+    }
+
+    let activeMode: 'load' | 'resume' = mode;
+    let token = beginHistoryReplay(id, activeMode);
+    try {
+      if (activeMode === 'resume' && connected.resumeSession) {
+        try {
+          await connected.resumeSession(id);
+        } catch (resumeErr) {
+          if (!requestedMode && !disconnected && connected.capabilities.loadSession) {
+            clearReplayState();
+            activeMode = 'load';
+            token = beginHistoryReplay(id, 'load');
+            await connected.loadSession(id);
+          } else {
+            throw resumeErr;
+          }
+        }
+      } else {
+        await connected.loadSession(id);
+      }
+    } catch (err) {
+      clearReplayState();
+      throw err;
+    }
+    settleHistoryReplay(token, id, cached, activeMode, preloadedDisk);
+  }
+
   function openConversation(id: string, requestedMode?: 'load' | 'resume'): void {
     if (id === stateManager.activeSessionId) { closePanel(); return; }
-    const cached = stateManager.getCachedConversation(id);
-    const mode: 'load' | 'resume' = requestedMode ?? (cached && hasRichConversationHistory(cached) && agent?.capabilities.resumeSession ? 'resume' : 'load');
-    runSessionAction(mode === 'resume' ? 'Resuming conversation' : 'Opening conversation', async connected => {
+    const label = requestedMode === 'load' ? 'Loading conversation' : 'Opening conversation';
+    runSessionAction(label, async connected => {
       await persistActiveTranscript();
-      const token = beginHistoryReplay(id, mode);
-      try {
-        if (mode === 'resume' && connected.resumeSession) await connected.resumeSession(id);
-        else await connected.loadSession(id);
-      } catch (err) {
-        clearReplayState();
-        throw err;
-      }
-      settleHistoryReplay(token, id, cached, mode);
+      await openSessionWithFastResume(connected, id, requestedMode);
       void startConfigSync(connected, false, true);
       phase = replayCoordinator.isReplaying ? 'Syncing history' : 'Ready';
       closePanel();
@@ -2808,7 +2864,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           const targetPath = args.trim();
           if (targetPath) {
             const abs = resolve(options.cwd, targetPath);
-            void readWorkspaceTextPreview(options.cwd, abs).then(pv => {
+            void readWorkspaceTextPreview(options.cwd, abs, 64 * 1024, options.additionalDirectories).then(pv => {
               if (!quitting) openDocReview(basename(pv.path), pv.text, pv.path);
             }).catch(err => {
               if (!quitting) showToast('Cannot open doc', err instanceof Error ? err.message : targetPath);
@@ -2981,8 +3037,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       if (quitting || disconnected) return;
       if (activeAgent.promptCapabilities?.embeddedContext && (attachedFilePaths.length || attachedDirPaths.length)) {
         const [fileLoaded, dirLoaded] = await Promise.all([
-          attachedFilePaths.length ? loadEmbeddedResourceAttachments(options.cwd, attachedFilePaths) : Promise.resolve({ resources: [], overflowPaths: [] }),
-          attachedDirPaths.length ? loadDirectorySummaryResources(options.cwd, attachedDirPaths) : Promise.resolve([]),
+          attachedFilePaths.length ? loadEmbeddedResourceAttachments(options.cwd, attachedFilePaths, 64 * 1024, options.additionalDirectories) : Promise.resolve({ resources: [], overflowPaths: [] }),
+          attachedDirPaths.length ? loadDirectorySummaryResources(options.cwd, attachedDirPaths, 80, options.additionalDirectories) : Promise.resolve([]),
         ]);
         resources.push(...fileLoaded.resources, ...dirLoaded);
       }
@@ -3305,7 +3361,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       const inlineTok = inlineAttachmentToken(filePath, 'image');
       if (mention || !st.draft.text.includes(inlineTok)) st.draft = applyInline(st.draft, inlineTok);
       render();
-      void readImageAttachment(options.cwd, filePath).then(loaded => {
+      void readImageAttachment(options.cwd, filePath, { extraDirs: options.additionalDirectories }).then(loaded => {
         const currentSt = stateManager.getActive();
         if (!quitting && !currentSt.attachedImages.some(item => item.path === loaded.path)) {
           currentSt.attachedImages = [...currentSt.attachedImages, loaded];
@@ -3695,7 +3751,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       },
       onLoadGitDiffPreview: loadGitDiffPreview,
       onInspectGitFile: filePath => {
-        void readWorkspaceTextPreview(options.cwd, filePath).then(preview => {
+        void readWorkspaceTextPreview(options.cwd, filePath, 64 * 1024, options.additionalDirectories).then(preview => {
           if (!quitting) openInspect(basename(filePath), { type: 'file', path: preview.path, content: preview.text, truncated: preview.truncated }, filePath);
         }).catch(() => {});
       },
@@ -3717,7 +3773,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         surface?.reveal(`main.conversation.${targetEntry.id}`, 'start');
       },
       onInspectDirPath: dirPath => {
-        void listDirectoryEntriesPreview(options.cwd, dirPath).then(pv => {
+        void listDirectoryEntriesPreview(options.cwd, dirPath, 120, options.additionalDirectories).then(pv => {
           if (!quitting) openInspect(pv.path, { type: 'dir', preview: pv }, pv.path);
         }).catch(() => {});
       },
@@ -4148,6 +4204,27 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       }
       return nodes;
     };
+    const dockSessionKey = sid || '__boot__';
+    if (sid && composerDockedSessions.has('__boot__')) {
+      composerDockedSessions.add(sid);
+    }
+    const hasDraftActivity = Boolean(
+      st.draft.text.length ||
+      st.attachedFiles.length ||
+      st.attachedDirs.length ||
+      st.attachedImages.length,
+    );
+    if (hasDraftActivity || visibleEntries.length > 0 || busy || Boolean(permission)) {
+      composerDockedSessions.add(dockSessionKey);
+    }
+    const centerComposer = !useNativeChat &&
+      visibleEntries.length === 0 &&
+      !layout.compactEmpty &&
+      rowsNow >= 24 &&
+      !busy &&
+      !permission &&
+      !hasDraftActivity &&
+      !composerDockedSessions.has(dockSessionKey);
     const transcriptBody = <>
       {hiddenCount > 0 && <row key="older-history" justify="between" align="center" gap="sm" wrap>
         <text><span s="muted">{hiddenCount} earlier {hiddenCount === 1 ? 'entry' : 'entries'} hidden for speed</span></text>
@@ -4160,6 +4237,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         <WelcomeEmptyState
           useNativeChat={useNativeChat}
           compactEmpty={layout.compactEmpty}
+          workspaceName={workspaceName}
           agent={agent}
           disconnected={disconnected}
           permission={permission}
@@ -4167,10 +4245,13 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           hudAgeMs={hudAgeMs}
           antigravityLogoBlob={antigravityLogoBlob}
           rowsNow={rowsNow}
+          hideSuggestions={centerComposer}
           onOpenSettings={() => openPanel({ kind: 'settings' })}
           onOpenSessions={() => openPanel({ kind: 'sessions' })}
           onOpenChanges={() => openPanel({ kind: 'changes' })}
           onSubmitExplain={() => submitPrompt('Summarize this project structure.')}
+          onReconnect={reconnectAgent}
+          onOpenAccount={() => openPanel({ kind: 'account' })}
         />}
     </>;
     const activeSubagentCount = countActiveSubagents(conv.entries);
@@ -4315,7 +4396,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 removable
                 onAction={{
                   preview: () => {
-                    void readWorkspaceTextPreview(options.cwd, file).then(pv => {
+                    void readWorkspaceTextPreview(options.cwd, file, 64 * 1024, options.additionalDirectories).then(pv => {
                       if (!quitting) openInspect(basename(file), { type: 'file', path: pv.path, content: pv.text, truncated: pv.truncated }, file);
                     }).catch(() => {});
                   },
@@ -4343,7 +4424,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   removable
                   onAction={{
                     preview: () => {
-                      void listDirectoryEntriesPreview(options.cwd, dir).then(pv => {
+                      void listDirectoryEntriesPreview(options.cwd, dir, 120, options.additionalDirectories).then(pv => {
                         if (!quitting) openInspect(pv.path, { type: 'dir', preview: pv }, pv.path);
                       }).catch(() => {});
                     },
@@ -4522,7 +4603,22 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
               </row>
             </row>
           </col>
-          {(disconnected || authBusy || !!sessionOperation || phase.includes('failed') || st.historyIndex !== undefined || sessionDiffCount > 0 || !!micServe?.running || userPrefs.followEditsInSplit || !showComposerBar) && <status key="bar" role="agy.dock.status" transparent>
+          <col key="dock-lift" role={centerComposer ? 'agy.dock.lift' : 'agy.dock.floor'} align="center" gap="sm">
+            {centerComposer && agent && !disconnected && !permission ? <suggestions key="dock-suggestions" variant="chips"
+              items={[
+                { id: 'explain', text: 'Summarize this project structure', icon: 'compass' },
+                { id: 'changes', text: 'Review /changes', icon: 'diff' },
+                { id: 'settings', text: 'Open /settings', icon: 'settings' },
+                { id: 'sessions', text: 'Open /sessions', icon: 'history' },
+              ]}
+              onActivate={event => {
+                if (event.item === 'settings') openPanel({ kind: 'settings' });
+                else if (event.item === 'sessions') openPanel({ kind: 'sessions' });
+                else if (event.item === 'changes') openPanel({ kind: 'changes' });
+                else if (event.item === 'explain') submitPrompt('Summarize this project structure.');
+              }} /> : <spacer size="xs" />}
+          </col>
+          <status key="bar" role="agy.dock.status" transparent>
             <seg key="state" priority={10}
               tone={busy || authBusy || agentConnecting || !!sessionOperation ? 'accent' : disconnected || phase.includes('failed') ? 'error' : agent ? 'success' : 'muted'}
               text={authBusy ? 'Signing in' : sessionOperation ?? phase}
@@ -4749,10 +4845,25 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       connectionStage = 'spawning';
       phase = resumeId ? 'Reconnecting to Antigravity' : 'Connecting to Antigravity';
       render();
+      let slowStartupHintTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearSlowStartupHint = (): void => {
+        if (slowStartupHintTimer) {
+          clearTimeout(slowStartupHintTimer);
+          slowStartupHintTimer = undefined;
+        }
+      };
       return connectAgent({ ...options, signal }, {
         connectionStage(stage) {
           if (quitting) return;
           connectionStage = stage;
+          if (stage === 'opening_session' && !slowStartupHintTimer) {
+            slowStartupHintTimer = setTimeout(() => {
+              slowStartupHintTimer = undefined;
+              if (!quitting && agentConnecting && connectionStage === 'opening_session') render();
+            }, 5_000);
+          } else if (stage !== 'opening_session') {
+            clearSlowStartupHint();
+          }
           render();
         },
         authentication(next) {
@@ -4915,6 +5026,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           render();
         },
       }).then(async connected => {
+        clearSlowStartupHint();
         if (quitting) { await connected.close(); return; }
         agent = connected;
         agentConnecting = false;
@@ -4932,14 +5044,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         if (quitting) return;
         if (targetId && targetId !== connected.sessionId) {
           try {
-            if (connected.capabilities.loadSession) {
-              const token = beginHistoryReplay(targetId, 'load');
-              await connected.loadSession(targetId);
-              settleHistoryReplay(token, targetId, undefined, 'load');
-            } else if (connected.capabilities.resumeSession && connected.resumeSession) {
-              const token = beginHistoryReplay(targetId, 'resume');
-              await connected.resumeSession(targetId);
-              settleHistoryReplay(token, targetId, undefined, 'resume');
+            if (connected.capabilities.loadSession || (connected.capabilities.resumeSession && connected.resumeSession)) {
+              await openSessionWithFastResume(connected, targetId);
             } else if (!resumeId) {
               stateManager.getConversation().notice(`Cannot open --conversation ${targetId}: session load/resume not advertised.`, true);
             }
@@ -4954,14 +5060,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             const sorted = [...list.sessions].sort((a, b) => (Date.parse(b.updatedAt ?? '') || 0) - (Date.parse(a.updatedAt ?? '') || 0));
             const latest = sorted[0];
             if (latest && latest.sessionId !== connected.sessionId) {
-              if (connected.capabilities.loadSession) {
-                const token = beginHistoryReplay(latest.sessionId, 'load');
-                await connected.loadSession(latest.sessionId);
-                settleHistoryReplay(token, latest.sessionId, undefined, 'load');
-              } else if (connected.capabilities.resumeSession && connected.resumeSession) {
-                const token = beginHistoryReplay(latest.sessionId, 'resume');
-                await connected.resumeSession(latest.sessionId);
-                settleHistoryReplay(token, latest.sessionId, undefined, 'resume');
+              if (connected.capabilities.loadSession || (connected.capabilities.resumeSession && connected.resumeSession)) {
+                await openSessionWithFastResume(connected, latest.sessionId);
               }
               void startConfigSync(connected, true, true);
             } else if (!latest) {
@@ -4977,9 +5077,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         phase = replayCoordinator.isReplaying ? 'Syncing history' : 'Ready';
         render();
         if (!replayCoordinator.isReplaying) surface?.scroll('main.conversation', 'end');
-        if (!resumeId && connected.capabilities.listSessions && !listedSessions.length) {
-          loadSessions(false, true, false);
-        }
         if (resumeId) showToast('Reconnected to Antigravity');
         else {
           if (launch?.initialPrompt && !disconnected) submitPrompt(launch.initialPrompt);
@@ -4998,6 +5095,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           }
         }
       }).catch(error => {
+        clearSlowStartupHint();
         if (quitting) return;
         agent = undefined;
         agentConnecting = false;
@@ -5167,7 +5265,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 ? '.'
                 : undefined;
             if (parentDir) {
-              void listDirectoryEntriesPreview(options.cwd, parentDir).then(pv => {
+              void listDirectoryEntriesPreview(options.cwd, parentDir, 120, options.additionalDirectories).then(pv => {
                 if (!quitting) openInspect(pv.path, { type: 'dir', preview: pv }, pv.path);
               }).catch(() => {});
             }
