@@ -25,6 +25,7 @@ import {
   buildUnifiedDiffHunks,
   clipDiffHunks,
   clipInlinePreview,
+  compactToolHeaderText,
   extractActionableUrls,
   extractMarkdownImagePaths,
   extractPluginCards,
@@ -650,6 +651,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
       const isPinned = entry.role === 'user' && (callbacks.pinnedTurnIds?.has(entry.id) ?? false);
       const msgChatProps = { chatPart: entry.role === 'user' ? 'prompt' : 'reply' } as Record<string, unknown>;
       const msgNode = <message key={withDivider ? 'msg' : entry.id} variant="auto"
+        role={entry.role === 'user' ? 'omp.user' : 'omp.assistant'}
         side={entry.role === 'user' ? 'end' : 'start'} author={entry.role === 'user' ? 'You' : 'Antigravity'}
         continued={continued}
         time={callbacks.prefs.showTimestamps ? entry.time : undefined}
@@ -784,7 +786,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           return <InlineMediaPreview key={`md-img-${idx}`} caption={label} path={imgPath}
             onOpen={() => callbacks.onInspect(basename(label), { type: 'image-path', path: imgPath }, label)} />;
         })}
-        {mdFollowUpQuestions.length > 0 && callbacks.onOpenFollowUp && (() => {
+        {mdFollowUpQuestions.length > 0 && (() => {
           const choiceFields = mdFollowUpQuestions.filter(
             (field): field is Extract<QuestionField, { kind: 'single-select' | 'multi-select' }> =>
               (field.kind === 'single-select' || field.kind === 'multi-select') && field.options.length > 0,
@@ -792,63 +794,43 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           const canRenderInlineQuestions = (!callbacks.supportedKinds || callbacks.supportedKinds.size === 0 || callbacks.supportedKinds.has('questions')) &&
             !!callbacks.onUpdateInlineQuestion &&
             !!callbacks.onSubmitInlineQuestions &&
+            choiceFields.length > 0 &&
             choiceFields.length === mdFollowUpQuestions.length;
-          if (canRenderInlineQuestions) {
-            const answers = callbacks.inlineQuestionAnswers?.get(entry.id) ?? {};
-            return <col key="follow-up-bar" gap="xs">
-              <questions key="inline-questions" variant="inline"
-                items={choiceFields.map(field => ({
-                  id: field.name,
-                  prompt: field.label,
-                  description: field.description,
-                  multi: field.kind === 'multi-select',
-                  required: field.required,
-                  choices: field.options.map(opt => ({
-                    value: opt.value,
-                    label: opt.label,
-                  })),
-                }))}
-                answers={answers}
-                submit="Send answers"
-                onChange={event => {
-                  const qid = event.item;
-                  if (!qid) return;
-                  const val = event.value;
-                  if (typeof val === 'string' || Array.isArray(val)) {
-                    callbacks.onUpdateInlineQuestion?.(entry.id, qid, val as string | readonly string[]);
-                  }
-                }}
-                onAction={{
-                  submit: event => {
-                    const rawAnswers = event.raw['answers'];
-                    const merged = (rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers))
-                      ? rawAnswers as Record<string, string | readonly string[]>
-                      : answers;
-                    callbacks.onSubmitInlineQuestions?.(entry.id, mdFollowUpQuestions, merged);
-                  },
-                }} />
-              <row gap="xs">
-                <button size="sm" variant="quiet" icon="chat"
-                  onClick={() => callbacks.onOpenFollowUp?.(
-                    'Follow-up questions',
-                    'Answer the follow-up questions below and send your reply to Antigravity.',
-                    mdFollowUpQuestions,
-                  )}>
-                  Open modal form ({mdFollowUpQuestions.length})
-                </button>
-              </row>
-            </col>;
-          }
-          return <row key="follow-up-bar" gap="xs">
-            <button size="sm" variant="default" icon="chat"
-              onClick={() => callbacks.onOpenFollowUp?.(
-                'Follow-up questions',
-                'Answer the follow-up questions below and send your reply to Antigravity.',
-                mdFollowUpQuestions,
-              )}>
-              Answer follow-up ({mdFollowUpQuestions.length})
-            </button>
-          </row>;
+          if (!canRenderInlineQuestions) return null;
+          const answers = callbacks.inlineQuestionAnswers?.get(entry.id) ?? {};
+          return <col key="follow-up-bar" gap="xs">
+            <questions key="inline-questions" variant="inline"
+              items={choiceFields.map(field => ({
+                id: field.name,
+                prompt: field.label,
+                description: field.description,
+                multi: field.kind === 'multi-select',
+                required: field.required,
+                choices: field.options.map(opt => ({
+                  value: opt.value,
+                  label: opt.label,
+                })),
+              }))}
+              answers={answers}
+              submit="Send answers"
+              onChange={event => {
+                const qid = event.item;
+                if (!qid) return;
+                const val = event.value;
+                if (typeof val === 'string' || Array.isArray(val)) {
+                  callbacks.onUpdateInlineQuestion?.(entry.id, qid, val as string | readonly string[]);
+                }
+              }}
+              onAction={{
+                submit: event => {
+                  const rawAnswers = event.raw['answers'];
+                  const merged = (rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers))
+                    ? rawAnswers as Record<string, string | readonly string[]>
+                    : answers;
+                  callbacks.onSubmitInlineQuestions?.(entry.id, mdFollowUpQuestions, merged);
+                },
+              }} />
+          </col>;
         })()}
       </message>;
       if (withDivider) {
@@ -875,7 +857,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
         : (topic
           ? [{ t: 'Thought', s: 'strong' as const }, { t: `: ${topic}`, s: 'muted' as const }]
           : 'Thought');
-      return <trace key={entry.id} variant="card" role="agy.thought" icon="thinking"
+      return <trace key={entry.id} variant="card" role="omp.thinking" icon="thinking"
         title={title}
         summary={running ? (topic ? `Thinking: ${topic}` : 'Thinking') : (topic ? `Thought: ${topic}` : 'Thought')}
         status={running ? 'running' : 'done'}
@@ -903,6 +885,8 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
         ? Math.max(0, callbacks.now - entry.startedAt)
         : undefined;
       if (subagent) {
+        const tailText = compactToolHeaderText(extractToolOutputText(entry.call.rawOutput) ?? subagent.task, 84);
+        const evState = subagent.status === 'running' ? 'run' : subagent.status === 'failed' ? 'err' : 'ok';
         return <agent key={entry.id}
           name={subagent.name}
           agent={subagent.agentType}
@@ -916,14 +900,27 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           collapsed={collapsed}
           onToggle={event => callbacks.onToggleTool(entry.id, event.collapsed ?? !collapsed)}>
           {!collapsed
-            ? <ToolBody call={entry.call} step={entry} cwd={callbacks.cwd} showRawInput={summary.showRawInput}
-              fullCommand={summary.fullCommand} diffMode={callbacks.prefs.diffMode} running={running}
-              supportedKinds={callbacks.supportedKinds}
-              summaryTitle={subagent.name} pathExists={checkPathExists} getBlob={callbacks.getBlob}
-              onInspect={callbacks.onInspect} onInspectFile={callbacks.onInspectFile}
-              onOpenSplit={callbacks.onOpenSplit} onRunCommand={callbacks.onRunCommand}
-              onAttachPath={callbacks.onAttachPath} onCopy={callbacks.onCopy} onFixError={callbacks.onResend} />
-            : <spacer key="lazy" size="none" />}
+            ? <col gap="xs">
+              <col key="tail" role="omp.agent.tail" gap="none">
+                <row role="omp.agent.ev" {...({ state: evState } as Record<string, unknown>)} gap="xs" align="center">
+                  <text><span s="muted">{tailText}</span></text>
+                </row>
+              </col>
+              <ToolBody call={entry.call} step={entry} cwd={callbacks.cwd} showRawInput={summary.showRawInput}
+                fullCommand={summary.fullCommand} diffMode={callbacks.prefs.diffMode} running={running}
+                supportedKinds={callbacks.supportedKinds}
+                summaryTitle={subagent.name} pathExists={checkPathExists} getBlob={callbacks.getBlob}
+                onInspect={callbacks.onInspect} onInspectFile={callbacks.onInspectFile}
+                onOpenSplit={callbacks.onOpenSplit} onRunCommand={callbacks.onRunCommand}
+                onAttachPath={callbacks.onAttachPath} onCopy={callbacks.onCopy} onFixError={callbacks.onResend} />
+            </col>
+            : (running
+              ? <col key="tail" role="omp.agent.tail" gap="none">
+                <row role="omp.agent.ev" {...({ state: evState } as Record<string, unknown>)} gap="xs" align="center">
+                  <text><span s="muted">{tailText}</span></text>
+                </row>
+              </col>
+              : <spacer key="lazy" size="none" />)}
         </agent>;
       }
       const targetInfo = summary.targetKind === 'path' ? parseToolTargetPath(summary.target, callbacks.cwd) : undefined;
@@ -954,7 +951,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
         ...(summary.rawCommand || summary.fullCommand ? { command: summary.rawCommand ?? summary.fullCommand } : {}),
         ...(summary.access ? { access: summary.access } : {}),
       } as Record<string, unknown>;
-      return <tool key={entry.id} name={summary.name}
+      return <tool key={entry.id} role={`omp.tool.${summary.name}`} name={summary.name}
         title={summary.title}
         target={hideDupTarget ? undefined : summary.target}
         targetKind={hideDupTarget ? undefined : summary.targetKind}
@@ -1050,7 +1047,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           <kv items={entry.items.map(item => ({ k: item.label, v: item.value }))} />
         </card>;
       }
-      return <rule key={entry.id} variant="note" icon="info" label={entry.text} {...({ chatPart: 'notice' } as Record<string, unknown>)} />;
+      return <rule key={entry.id} role="omp.notice.info" variant="note" icon="info" label={entry.text} {...({ chatPart: 'notice' } as Record<string, unknown>)} />;
     case 'compaction': {
       const status = entry.status === 'failed' || entry.status === 'cancelled'
         ? 'error'

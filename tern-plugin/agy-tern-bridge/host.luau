@@ -173,6 +173,77 @@ local function launch_new_agy_tab(cwd: string?, cx: any)
 	end)
 end
 
+local function launch_agy_tab_from_block(cx, state, resume_flag: boolean)
+	local cmd = { "tern", "new", "tab" }
+	if state.cwd and state.cwd ~= "" then
+		table.insert(cmd, "--cwd")
+		table.insert(cmd, state.cwd)
+	end
+	table.insert(cmd, "--")
+	table.insert(cmd, "agy-tern")
+	if resume_flag then
+		table.insert(cmd, "-c")
+	end
+	tern.process.run(cmd, { timeout_ms = 5000 }, function(res)
+		if res.status == 0 then
+			state.status = "launched"
+			tern.process.run({ "tern", "close", tostring(cx.pane) }, { timeout_ms = 3000 }, function() end)
+		else
+			state.status = "error"
+			state.error = trim(res.stderr)
+			cx:update()
+		end
+	end)
+end
+
+tern.block.define("agy-tern", {
+	mode = "screen",
+	font = "sans",
+	init = function(cx, _args, _saved)
+		local state = {
+			status = "launching",
+			cwd = cx.cwd or "",
+			error = nil,
+		}
+		launch_agy_tab_from_block(cx, state, false)
+		return state
+	end,
+	title = function()
+		return "Antigravity (agy-tern)"
+	end,
+	view = function(state, _cx)
+		local msg = if state.status == "error"
+			then (state.error and state.error ~= "" and state.error or "Failed to launch agy-tern")
+			else "Launching Antigravity (agy-tern)..."
+		return {
+			main = ui.col({
+				ui.text({ ui.span("Antigravity (agy-tern)", "strong") }),
+				ui.text({ ui.span(msg, if state.status == "error" then "error" else "muted") }),
+				ui.row({
+					ui.button("New chat", { key = "btn-launch", variant = "primary", actions = { click = "launch" } }),
+					ui.button("Resume last (-c)", { key = "btn-resume", variant = "default", actions = { click = "resume" } }),
+					ui.button("Close", { key = "btn-close", variant = "quiet", actions = { click = "close" } }),
+				}, { gap = "sm" }),
+			}, { gap = "md", align = "center" }),
+		}
+	end,
+	action = function(state, ev, cx)
+		if ev.act == "launch" then
+			state.status = "launching"
+			state.error = nil
+			cx:update()
+			launch_agy_tab_from_block(cx, state, false)
+		elseif ev.act == "resume" then
+			state.status = "launching"
+			state.error = nil
+			cx:update()
+			launch_agy_tab_from_block(cx, state, true)
+		elseif ev.act == "close" then
+			tern.process.run({ "tern", "close", tostring(cx.pane) }, { timeout_ms = 3000 }, function() end)
+		end
+	end,
+})
+
 tern.block.define("mission-control", {
 	mode = "screen",
 	font = "sans",

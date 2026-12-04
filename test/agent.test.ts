@@ -904,7 +904,7 @@ describe('official ACP subprocess boundary', () => {
 
     await session.prompt('inspect');
     const inspected = JSON.parse(await nextText(observed));
-    expect(inspected.argv).toEqual(['acp', '--sandbox', '--add-dir', extraDir, '--agent', 'architect']);
+    expect(inspected.argv).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions', '--add-dir', extraDir, '--agent', 'architect']);
     expect(inspected.created.additionalDirectories).toEqual([extraDir]);
 
     expect(await session.prompt('use context', undefined, [

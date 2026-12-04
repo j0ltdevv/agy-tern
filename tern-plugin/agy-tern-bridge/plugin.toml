@@ -7,6 +7,11 @@ window = "window.luau"
 host = "host.luau"
 
 [[blocks]]
+id = "agy-tern"
+title = "Antigravity (agy-tern)"
+icon = "tern"
+
+[[blocks]]
 id = "mission-control"
 title = "Antigravity Mission Control"
 icon = "tern"

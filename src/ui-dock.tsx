@@ -33,19 +33,37 @@ export function WelcomeEmptyState(props: WelcomeEmptyStateProps): JSX.Element {
       <shimmer mode="classic" text={props.connectionLabel} />
       <elapsed age={props.hudAgeMs} />
     </row>}
-    {!props.compactEmpty && props.antigravityLogoBlob && <avatar key="agy-brand" role="agy.brand.avatar" variant="square" size="lg"
-      blob={props.antigravityLogoBlob} text="AG" seed="antigravity" title="Antigravity (agy acp)" />}
-    <empty icon={props.compactEmpty ? undefined : props.antigravityLogoBlob ? '' : 'tern'}
-      title={props.agent ? 'Ask Antigravity about this project' : props.disconnected ? 'Antigravity is unavailable' : 'Connecting to Antigravity'}
-      text={props.compactEmpty
-        ? (props.agent ? 'Use / for commands or @ for files & dirs.' : props.disconnected ? 'Open /account to sign in.' : props.connectionLabel)
-        : (props.agent
-          ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries). Thoughts, diffs, and one-time approvals appear here.'
-          : props.disconnected
-            ? 'Open /account to sign in, or Quit to return to your shell.'
-            : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')} />
+    {props.antigravityLogoBlob
+      ? <>
+        <avatar key="agy-brand" role="agy.brand.avatar" variant="square"
+          size={props.compactEmpty ? 'md' : 'lg'}
+          blob={props.antigravityLogoBlob} text="AG" seed="antigravity" title="Antigravity (agy acp)" />
+        <col gap="xs" align="center">
+          <text><span s="strong">{props.agent ? (props.compactEmpty ? 'Antigravity' : 'Ask Antigravity about this project') : props.disconnected ? 'Antigravity is unavailable' : 'Connecting to Antigravity'}</span></text>
+          <text><span s="muted">{props.compactEmpty
+            ? (props.agent ? 'Type / for commands or @ for files.' : props.disconnected ? 'Open /account to sign in.' : props.connectionLabel)
+            : (props.agent
+              ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries).'
+              : props.disconnected
+                ? 'Open /account to sign in, or Quit to return to your shell.'
+                : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')}</span></text>
+        </col>
+      </>
+      : <empty icon="tern"
+        title={props.agent ? (props.compactEmpty ? 'Antigravity' : 'Ask Antigravity about this project') : props.disconnected ? 'Antigravity is unavailable' : 'Connecting to Antigravity'}
+        text={props.compactEmpty
+          ? (props.agent ? 'Type / for commands or @ for files.' : props.disconnected ? 'Open /account to sign in.' : props.connectionLabel)
+          : (props.agent
+            ? 'Type / for commands or @ to attach files, directories, and images (including gitignored entries). Thoughts, diffs, and one-time approvals appear here.'
+            : props.disconnected
+              ? 'Open /account to sign in, or Quit to return to your shell.'
+              : 'Initializing ACP subprocess, verifying shared agy authentication, and opening session...')} />}
     {props.agent && !props.disconnected && !props.permission && props.rowsNow >= 20 && <suggestions variant="chips"
-      items={[
+      items={props.compactEmpty ? [
+        { id: 'explain', text: 'Summarize project', icon: 'compass' },
+        { id: 'sessions', text: '/sessions', icon: 'history' },
+        { id: 'settings', text: '/settings', icon: 'settings' },
+      ] : [
         { id: 'explain', text: 'Summarize this project structure', icon: 'compass' },
         { id: 'changes', text: 'Review /changes', icon: 'diff' },
         { id: 'settings', text: 'Open /settings', icon: 'settings' },
@@ -120,7 +138,7 @@ export function WorkingHudRow(props: WorkingHudRowProps): JSX.Element {
       {(props.busy || props.activeToolsCount > 0 || props.sessionProcs.length > 0) ? <row key="live-turn" gap="sm" align="center" wrap>
         <spinner style="starburst" />
         <shimmer mode="kitt" text={props.liveTaskLabel} />
-        {props.streamRate !== undefined && <rate key="stream-rate" value={props.streamRate} unit="ch/s" />}
+        {props.streamRate !== undefined && <rate key="stream-rate" value={props.streamRate} unit="tok/s" />}
         <elapsed age={props.hudAgeMs} />
         {props.activeSubagentCount > 0 && <badge key="subagents-badge" tone="info">
           {`${props.activeSubagentCount} subagent${props.activeSubagentCount === 1 ? '' : 's'}`}
