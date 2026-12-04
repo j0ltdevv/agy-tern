@@ -482,15 +482,14 @@ local function focused_cwd(cx)
 	pcall(function()
 		focused_id = cx.session:focused()
 	end)
-	local ok_panes, panes = pcall(function()
-		return cx.session:panes()
+	if focused_id == nil then
+		return nil
+	end
+	local ok_pane, pane = pcall(function()
+		return cx.session:pane(focused_id)
 	end)
-	if ok_panes and type(panes) == "table" then
-		for _, pane in panes do
-			if type(pane) == "table" and pane.id == focused_id and type(pane.cwd) == "string" and pane.cwd ~= "" then
-				return pane.cwd
-			end
-		end
+	if ok_pane and type(pane) == "table" and type(pane.cwd) == "string" and pane.cwd ~= "" then
+		return pane.cwd
 	end
 	return nil
 end
@@ -533,7 +532,7 @@ tern.command({
 	title = "Open Antigravity chat in split (agy-tern)",
 	icon = "tern",
 	run = function(cx)
-		launch_agy_tern(cx, { "split", "right" }, nil)
+		launch_agy_tern(cx, { "split", "@focused", "right" }, nil)
 	end,
 })
 

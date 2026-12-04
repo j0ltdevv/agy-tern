@@ -889,6 +889,21 @@ describe('official ACP subprocess boundary', () => {
     ])).rejects.toThrow('does not advertise embedded context support');
   });
 
+  test('passes --dangerously-skip-permissions only when skipPermissions is set', async () => {
+    const cwd = await workspace();
+    const plain = observer();
+    const plainSession = await connectAgent({ cwd, executable: fixture }, plain.events);
+    sessions.push(plainSession);
+    await plainSession.prompt('inspect');
+    expect(JSON.parse(await nextText(plain)).argv).toEqual(['acp', '--sandbox']);
+
+    const yolo = observer();
+    const yoloSession = await connectAgent({ cwd, executable: fixture, skipPermissions: true }, yolo.events);
+    sessions.push(yoloSession);
+    await yoloSession.prompt('inspect');
+    expect(JSON.parse(await nextText(yolo)).argv).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions']);
+  });
+
   test('supports resumeSession, closeSession, embeddedContext blocks, --add-dir, --agent, and current_mode_update', async () => {
     const cwd = await workspace();
     const extraDir = await mkdtemp(join(tmpdir(), 'agy-tern-extradir-'));
@@ -904,7 +919,7 @@ describe('official ACP subprocess boundary', () => {
 
     await session.prompt('inspect');
     const inspected = JSON.parse(await nextText(observed));
-    expect(inspected.argv).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions', '--add-dir', extraDir, '--agent', 'architect']);
+    expect(inspected.argv).toEqual(['acp', '--sandbox', '--add-dir', extraDir, '--agent', 'architect']);
     expect(inspected.created.additionalDirectories).toEqual([extraDir]);
 
     expect(await session.prompt('use context', undefined, [

@@ -232,6 +232,7 @@ async function main(): Promise<void> {
       ...(effectiveParsed.additionalDirectories.length ? { additionalDirectories: effectiveParsed.additionalDirectories } : {}),
       ...(effectiveParsed.agentName ? { agentName: effectiveParsed.agentName } : {}),
       ...(effectiveParsed.appendSystemPrompt !== undefined ? { appendSystemPrompt: effectiveParsed.appendSystemPrompt } : {}),
+      ...(effectiveParsed.yolo ? { skipPermissions: true } : {}),
       ...(Object.keys(initialConfig).length ? { initialConfig } : {}),
     }, launch);
     if (result.kind === 'unavailable') break;

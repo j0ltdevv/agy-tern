@@ -786,7 +786,7 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           return <InlineMediaPreview key={`md-img-${idx}`} caption={label} path={imgPath}
             onOpen={() => callbacks.onInspect(basename(label), { type: 'image-path', path: imgPath }, label)} />;
         })}
-        {mdFollowUpQuestions.length > 0 && (() => {
+        {mdFollowUpQuestions.length > 0 && callbacks.onOpenFollowUp && (() => {
           const choiceFields = mdFollowUpQuestions.filter(
             (field): field is Extract<QuestionField, { kind: 'single-select' | 'multi-select' }> =>
               (field.kind === 'single-select' || field.kind === 'multi-select') && field.options.length > 0,
@@ -794,43 +794,63 @@ export function Entry({ entry, continued, streaming, recent, turnNumber, callbac
           const canRenderInlineQuestions = (!callbacks.supportedKinds || callbacks.supportedKinds.size === 0 || callbacks.supportedKinds.has('questions')) &&
             !!callbacks.onUpdateInlineQuestion &&
             !!callbacks.onSubmitInlineQuestions &&
-            choiceFields.length > 0 &&
             choiceFields.length === mdFollowUpQuestions.length;
-          if (!canRenderInlineQuestions) return null;
-          const answers = callbacks.inlineQuestionAnswers?.get(entry.id) ?? {};
-          return <col key="follow-up-bar" gap="xs">
-            <questions key="inline-questions" variant="inline"
-              items={choiceFields.map(field => ({
-                id: field.name,
-                prompt: field.label,
-                description: field.description,
-                multi: field.kind === 'multi-select',
-                required: field.required,
-                choices: field.options.map(opt => ({
-                  value: opt.value,
-                  label: opt.label,
-                })),
-              }))}
-              answers={answers}
-              submit="Send answers"
-              onChange={event => {
-                const qid = event.item;
-                if (!qid) return;
-                const val = event.value;
-                if (typeof val === 'string' || Array.isArray(val)) {
-                  callbacks.onUpdateInlineQuestion?.(entry.id, qid, val as string | readonly string[]);
-                }
-              }}
-              onAction={{
-                submit: event => {
-                  const rawAnswers = event.raw['answers'];
-                  const merged = (rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers))
-                    ? rawAnswers as Record<string, string | readonly string[]>
-                    : answers;
-                  callbacks.onSubmitInlineQuestions?.(entry.id, mdFollowUpQuestions, merged);
-                },
-              }} />
-          </col>;
+          if (canRenderInlineQuestions) {
+            const answers = callbacks.inlineQuestionAnswers?.get(entry.id) ?? {};
+            return <col key="follow-up-bar" gap="xs">
+              <questions key="inline-questions" variant="inline"
+                items={choiceFields.map(field => ({
+                  id: field.name,
+                  prompt: field.label,
+                  description: field.description,
+                  multi: field.kind === 'multi-select',
+                  required: field.required,
+                  choices: field.options.map(opt => ({
+                    value: opt.value,
+                    label: opt.label,
+                  })),
+                }))}
+                answers={answers}
+                submit="Send answers"
+                onChange={event => {
+                  const qid = event.item;
+                  if (!qid) return;
+                  const val = event.value;
+                  if (typeof val === 'string' || Array.isArray(val)) {
+                    callbacks.onUpdateInlineQuestion?.(entry.id, qid, val as string | readonly string[]);
+                  }
+                }}
+                onAction={{
+                  submit: event => {
+                    const rawAnswers = event.raw['answers'];
+                    const merged = (rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers))
+                      ? rawAnswers as Record<string, string | readonly string[]>
+                      : answers;
+                    callbacks.onSubmitInlineQuestions?.(entry.id, mdFollowUpQuestions, merged);
+                  },
+                }} />
+              <row gap="xs">
+                <button size="sm" variant="quiet" icon="chat"
+                  onClick={() => callbacks.onOpenFollowUp?.(
+                    'Follow-up questions',
+                    'Answer the follow-up questions below and send your reply to Antigravity.',
+                    mdFollowUpQuestions,
+                  )}>
+                  Open modal form ({mdFollowUpQuestions.length})
+                </button>
+              </row>
+            </col>;
+          }
+          return <row key="follow-up-bar" gap="xs">
+            <button size="sm" variant="default" icon="chat"
+              onClick={() => callbacks.onOpenFollowUp?.(
+                'Follow-up questions',
+                'Answer the follow-up questions below and send your reply to Antigravity.',
+                mdFollowUpQuestions,
+              )}>
+              Answer follow-up ({mdFollowUpQuestions.length})
+            </button>
+          </row>;
         })()}
       </message>;
       if (withDivider) {

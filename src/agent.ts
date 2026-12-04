@@ -164,7 +164,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
   const acpArgs = [
     'acp',
     '--sandbox',
-    '--dangerously-skip-permissions',
+    ...(options.skipPermissions ? ['--dangerously-skip-permissions'] : []),
     ...extraDirs.flatMap(dir => ['--add-dir', dir]),
     ...(options.agentName ? ['--agent', options.agentName] : []),
   ];

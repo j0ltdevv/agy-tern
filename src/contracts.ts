@@ -114,6 +114,7 @@ export interface AgentOptions {
   additionalDirectories?: readonly string[];
   agentName?: string;
   appendSystemPrompt?: string;
+  skipPermissions?: boolean;
   startupTimeoutMs?: number;
   sessionRequestTimeoutMs?: number;
   listSessionsTimeoutMs?: number;

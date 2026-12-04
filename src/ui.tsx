@@ -7,6 +7,7 @@ import { connectAgent } from './agent';
 import { terminalLoginProblem, type AgentAuthentication, type AgentMetadata, type AgentOptions, type AgentSession, type ConnectionStage, type ElicitationPrompt, type PermissionPrompt, type ResourceAttachment } from './contracts';
 import {
   createFollowUpSessionState,
+  extractMarkdownFollowUpQuestions,
   extractToolFollowUpQuestions,
   followUpFocusTarget,
   formatFollowUpAnswerItems,
@@ -470,6 +471,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let turnStreamChars = 0;
   let turnFirstChunkAt: number | undefined;
   let lastTurnTokPerSec: number | undefined;
+  let steerAfterCancel = false;
 
   function notifyAttention(title: string, body: string): void {
     sendTerminalAttention(title, body);
@@ -3094,7 +3096,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         refreshWorkspaceFiles();
       }
       const currentState = stateManager.getActive();
-      if (completedNormally && !quitting && !disconnected && !permissions.length && currentState.queuedPrompts.length > 0) {
+      const steering = steerAfterCancel;
+      steerAfterCancel = false;
+      if ((completedNormally || steering) && !quitting && !disconnected && !permissions.length && currentState.queuedPrompts.length > 0) {
         const next = stateManager.drainNextQueued();
         if (next) {
           submitPrompt(formatPromptWithAttachments(next.text, next.files, next.dirs), next.images, next.files, next.dirs);
@@ -3116,7 +3120,15 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         activeConv === stateManager.getConversation()
       ) {
         const turnEntries = activeConv.entries.slice(entryCountBeforePrompt);
-        if (!elicitationAnsweredInTurn) {
+        const lastAgentMsg = [...turnEntries].reverse().find(
+          entry => entry.type === 'message' && entry.role === 'agent' && entry.text.trim(),
+        );
+        const mdQuestions = lastAgentMsg?.type === 'message'
+          ? extractMarkdownFollowUpQuestions(lastAgentMsg.text)
+          : [];
+        if (mdQuestions.length > 0) {
+          openFollowUpModal('Follow-up questions', 'Select an option or enter your answer below.', mdQuestions);
+        } else if (!elicitationAnsweredInTurn) {
           const toolPrompt = [...turnEntries]
             .reverse()
             .filter((entry): entry is ToolStep => entry.type === 'tool' &&
@@ -3221,6 +3233,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     }
     stateManager.clearPendingDraftInputs();
     st.queuedPrompts.unshift({ id: `steer-${Date.now().toString(36)}`, text, files: filesToSend, dirs: dirsToSend, images: imagesToSend });
+    steerAfterCancel = true;
     stop();
     showToast('Steering active turn', text.trim() || 'Redirecting next turn');
     render();
@@ -4389,6 +4402,48 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             onKillProcess={proc => killTaskProcess(proc, false)}
           />
           <col key="composer" role="omp.editor" {...({ composerPart: 'composer', foldUnfocused: !isNarrowMobile } as Record<string, unknown>)} tone={busy ? 'pending' : undefined} gap="xs">
+            {rowsNow >= 12 && <row key="ctx" role="agy.composer.context" justify="between" align="center" gap="sm" wrap>
+              <button size="sm" variant="quiet" icon="folder"
+                disabled={(!!permission || authBusy) && 'Finish current prompt'}
+                title={`Working directory: ${options.cwd}${options.additionalDirectories?.length ? ` (+${options.additionalDirectories.length} --add-dir)` : ''}`}
+                hovercard={cachedHoverKv(
+                  'composer-cwd',
+                  `${options.cwd}|${gitBranch ?? ''}|${options.additionalDirectories?.join(',') ?? ''}`,
+                  () => [
+                    { k: 'Directory', v: options.cwd },
+                    ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
+                    ...(options.additionalDirectories?.length ? [{ k: 'Extra dirs', v: options.additionalDirectories.join(', ') }] : []),
+                    { k: 'Action', v: 'Click to inspect /changes' },
+                  ],
+                )}
+                onClick={() => openPanel({ kind: 'changes' })}>
+                {gitBranch
+                  ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})`
+                  : formatCompactWorkspacePath(options.cwd, 30)}
+              </button>
+              <button size="sm" variant="quiet" icon="history"
+                disabled={(!!permission || authBusy) && 'Finish current prompt'}
+                title={sid ? `Active session: ${sessionTitle(sid)} (${sid})` : 'Connecting session'}
+                hovercard={cachedHoverKv(
+                  'composer-session',
+                  `${sid}|${sid ? sessionTitle(sid) : ''}|${phase}`,
+                  () => [
+                    { k: 'Session', v: sid ? sessionTitle(sid) : phase },
+                    ...(sid ? [{ k: 'Session ID', v: sid }] : []),
+                    { k: 'Action', v: 'Click to browse /sessions' },
+                  ],
+                )}
+                onClick={() => openPanel({ kind: 'sessions' })}>
+                {sid
+                  ? (() => {
+                    const label = sessionTitle(sid);
+                    const maxLen = 22;
+                    const short = label.length > maxLen ? `${label.slice(0, maxLen - 3)}...` : label;
+                    return `${short} · ${sid.slice(0, 8)}`;
+                  })()
+                  : phase}
+              </button>
+            </row>}
             {hasAttachments && <row key="attachments" role="omp.composer.chips" gap="xs" wrap>
               {st.pinnedFiles.map(file => <attachment key={`pin:${file}`} variant="chip" ext="PIN"
                 name={basename(file)} path={file} meta={`${file} · pinned sticky`}
@@ -4565,7 +4620,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                     Compact
                   </button>
                 )}
-                {showComposerBar && !contextUsage && <button key="usage" size="sm" variant="quiet" icon="context"
+                {showComposerBar && !isNarrowMobile && <button key="usage" size="sm" variant="quiet" icon="context"
                   disabled={(!!permission || authBusy) && 'Finish current prompt'}
                   title="Check quota & usage (/usage)"
                   hovercard={cachedHoverKv(
@@ -4758,7 +4813,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             <seg key="quit" side="right" priority={9} icon="power" text="Quit"
               title="Quit frontend (Ctrl+Q)"
               onClick={quit} />
-          </status>}
+          </status>
           {layout.showKeyLegend && <text key="keys" role="agy.dock.keys" wrap="word">
             <span s="key">Enter</span><span s="muted"> send  </span>
             <span s="key">/</span><span s="muted"> commands  </span>
