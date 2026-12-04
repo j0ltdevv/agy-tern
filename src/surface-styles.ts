@@ -3,7 +3,50 @@
  * Uses Tern theme CSS variables exclusively (no hardcoded colors or second style system).
  */
 
+const SHAPE_CSS = `
+.sf-main, .sf-dock {
+  --r-chip: 999px;
+  --r-ctl: 12px;
+  --r-card: 18px;
+  --r-panel: 24px;
+  --sf-inner-gap: 10px;
+  --sf-block-gap: 18px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'],
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] > .sf-sheet,
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-sheet {
+  border-radius: 28px !important;
+  padding: 12px 14px 10px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-editor,
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-input {
+  border-radius: 20px !important;
+  padding: 8px 12px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-button {
+  border-radius: 999px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-meter {
+  border-radius: 999px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] {
+  column-gap: 12px;
+  row-gap: 8px;
+  padding-top: 6px;
+}
+.sf-row[data-role='agy.dock.status'] {
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.sf-scroll[data-role='agy.conversation'] .sf-message > .sf-msg-body {
+  border-radius: 18px;
+}
+`;
+
 export const COMPOSER_LAYOUT_CSS = [
+  ...SHAPE_CSS.split('\n'),
   ".sf-scroll[data-role='agy.conversation'] > .sf-scroll-view {",
   '  box-sizing: border-box;',
   '  padding: 12px max(20px, calc((100% - 94ch) / 2)) 16px;',
