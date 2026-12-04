@@ -472,6 +472,14 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let turnFirstChunkAt: number | undefined;
   let lastTurnTokPerSec: number | undefined;
   let steerAfterCancel = false;
+  let lastPaneTitle = '';
+
+  function pushPaneTitle(title: string): void {
+    if (title === lastPaneTitle) return;
+    lastPaneTitle = title;
+    if (!process.stdout.isTTY) return;
+    process.stdout.write(`\x1b]0;${title.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 120)}\x07`);
+  }
 
   function notifyAttention(title: string, body: string): void {
     sendTerminalAttention(title, body);
@@ -3100,6 +3108,17 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       activeConv.finishTurn(Date.now(), !completedNormally);
       if (activeConv === stateManager.getConversation()) {
         void persistActiveTranscript();
+        const activeSid = stateManager.activeSessionId;
+        if (activeSid && !localNames.get(activeSid) && !sessionInfo.get(activeSid)?.title) {
+          const firstUser = activeConv.entries.find(entry => entry.type === 'message' && entry.role === 'user');
+          if (firstUser?.type === 'message') {
+            const label = firstUser.text.replace(/\s+/g, ' ').trim().slice(0, 48);
+            if (label) {
+              localNames.set(activeSid, label);
+              void names.set(activeSid, label);
+            }
+          }
+        }
       }
       busy = false;
       turnStartedAt = undefined;
@@ -3939,6 +3958,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const conv = stateManager.getConversation();
     const st = stateManager.getActive();
     const sid = stateManager.activeSessionId;
+    pushPaneTitle(`AGY: ${sid ? sessionTitle(sid) : workspaceName}`);
     const permission = permissions[0];
     const approvalCall = permission && (conv.getTool(permission.request.toolCall.toolCallId)?.call ?? permission.request.toolCall);
     const approvalSummary = approvalCall ? summarizeToolCall(approvalCall, options.cwd) : undefined;
@@ -4290,6 +4310,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     </>;
     const activeSubagentCount = countActiveSubagents(conv.entries);
     const isNarrowMobile = colsNow < 64;
+    const statusReady = Boolean(agent && !disconnected && !busy && !authBusy && !sessionOperation && !permission && !phase.includes('failed'));
     const canSendQueueHead = !busy && !permission && !changingConfig && !sessionOperation && !authBusy && !!agent && !disconnected;
     const canSendExternal = Boolean(agent && !disconnected && !authBusy && !permissions.length && !changingConfig && !sessionOperation);
     const view: Renderable = {
@@ -4423,48 +4444,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             onKillProcess={proc => killTaskProcess(proc, false)}
           />
           <col key="composer" role="omp.editor" {...({ composerPart: 'composer', foldUnfocused: !isNarrowMobile } as Record<string, unknown>)} tone={busy ? 'pending' : undefined} gap="xs">
-            {rowsNow >= 12 && <row key="ctx" role="agy.composer.context" justify="between" align="center" gap="sm" wrap>
-              <button size="sm" variant="quiet" icon="folder"
-                disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                title={`Working directory: ${options.cwd}${options.additionalDirectories?.length ? ` (+${options.additionalDirectories.length} --add-dir)` : ''}`}
-                hovercard={cachedHoverKv(
-                  'composer-cwd',
-                  `${options.cwd}|${gitBranch ?? ''}|${options.additionalDirectories?.join(',') ?? ''}`,
-                  () => [
-                    { k: 'Directory', v: options.cwd },
-                    ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
-                    ...(options.additionalDirectories?.length ? [{ k: 'Extra dirs', v: options.additionalDirectories.join(', ') }] : []),
-                    { k: 'Action', v: 'Click to inspect /changes' },
-                  ],
-                )}
-                onClick={() => openPanel({ kind: 'changes' })}>
-                {gitBranch
-                  ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})`
-                  : formatCompactWorkspacePath(options.cwd, 30)}
-              </button>
-              <button size="sm" variant="quiet" icon="history"
-                disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                title={sid ? `Active session: ${sessionTitle(sid)} (${sid})` : 'Connecting session'}
-                hovercard={cachedHoverKv(
-                  'composer-session',
-                  `${sid}|${sid ? sessionTitle(sid) : ''}|${phase}`,
-                  () => [
-                    { k: 'Session', v: sid ? sessionTitle(sid) : phase },
-                    ...(sid ? [{ k: 'Session ID', v: sid }] : []),
-                    { k: 'Action', v: 'Click to browse /sessions' },
-                  ],
-                )}
-                onClick={() => openPanel({ kind: 'sessions' })}>
-                {sid
-                  ? (() => {
-                    const label = sessionTitle(sid);
-                    const maxLen = 22;
-                    const short = label.length > maxLen ? `${label.slice(0, maxLen - 3)}...` : label;
-                    return `${short} · ${sid.slice(0, 8)}`;
-                  })()
-                  : phase}
-              </button>
-            </row>}
             {hasAttachments && <row key="attachments" role="omp.composer.chips" gap="xs" wrap>
               {st.pinnedFiles.map(file => <attachment key={`pin:${file}`} variant="chip" ext="PIN"
                 name={basename(file)} path={file} meta={`${file} · pinned sticky`}
@@ -4577,13 +4556,29 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 onSend={handleExternalSend}
                 onAction={{ send, stop }} />
             </row>
-            <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="sm" wrap>
+            <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="md" wrap>
               <row role="agy.composer.bar.left" gap="xs" align="center" wrap>
+                {showComposerBar && <button role="agy.chip.cwd" size="sm" variant="quiet" icon="folder"
+                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
+                  title={`Working directory: ${options.cwd}${options.additionalDirectories?.length ? ` (+${options.additionalDirectories.length} --add-dir)` : ''}`}
+                  hovercard={cachedHoverKv(
+                    'composer-cwd',
+                    `${options.cwd}|${gitBranch ?? ''}|${options.additionalDirectories?.join(',') ?? ''}`,
+                    () => [
+                      { k: 'Directory', v: options.cwd },
+                      ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
+                      ...(options.additionalDirectories?.length ? [{ k: 'Extra dirs', v: options.additionalDirectories.join(', ') }] : []),
+                      { k: 'Action', v: 'Click to inspect /changes' },
+                    ],
+                  )}
+                  onClick={() => openPanel({ kind: 'changes' })}>
+                  {gitBranch ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})` : formatCompactWorkspacePath(options.cwd, 30)}
+                </button>}
                 {showComposerBar && currentModel && <row gap="xs" align="center">
                   <avatar variant="circle" size="xs"
                     icon={modelProviderIcon(`${currentModel.currentValue} ${configLabel(currentModel)}`)}
                     text={configLabel(currentModel)} />
-                  <button size="sm" variant="quiet"
+                  <button role="agy.chip.model" size="sm" variant="quiet"
                     disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
                     title="Change model (/model)"
                     onClick={() => openPanel({ kind: 'config', id: currentModel.id })}>
@@ -4592,26 +4587,20 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 </row>}
                 {showComposerBar && currentThinking && <row gap="xs" align="center">
                   <effort level={thinkingToEffort(String(currentThinking.currentValue))} />
-                  <button size="sm" variant="quiet"
+                  <button role="agy.chip.effort" size="sm" variant="quiet"
                     disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
                     title="Change thinking effort"
                     onClick={() => openPanel({ kind: 'config', id: currentThinking.id })}>
                     {configLabel(currentThinking)}
                   </button>
                 </row>}
-                {showComposerBar && !isNarrowMobile && currentMode && <button size="sm" variant="quiet" icon="shield"
-                  disabled={(!agent || !!permission) && 'Wait until connected'}
-                  title="Session mode (/permissions)"
-                  onClick={() => openPanel({ kind: 'config', id: currentMode.id })}>
-                  {configLabel(currentMode)}
-                </button>}
               </row>
               <row role="agy.composer.bar.right" gap="sm" align="center" wrap>
                 {showComposerBar && contextUsage && !isNarrowMobile && <meter key="context" style="bar" size="sm"
                   value={contextUsage.percent / 100}
                   thresholds={{ warn: 0.75, bad: 0.9 }}
-                  label={contextUsage.summary}
-                  title={`Session context: ${metadata.usage?.used.toLocaleString()} / ${metadata.usage?.size.toLocaleString()} tokens (click for /usage)`}
+                  label={`${contextUsage.percent}%`}
+                  title={`Context ${contextUsage.percent}% · ${metadata.usage?.used.toLocaleString()} / ${metadata.usage?.size.toLocaleString()} tokens · click for usage and quota`}
                   hovercard={cachedHoverKv(
                     'bar-context',
                     `${metadata.usage?.used ?? ''}|${metadata.usage?.size ?? ''}|${metadata.usage?.cost?.amount ?? ''}|${metadata.usage?.cost?.currency ?? ''}|${metadata.tier?.name ?? ''}`,
@@ -4620,6 +4609,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                       { k: 'Window', v: `${metadata.usage?.size.toLocaleString()} tokens` },
                       ...(metadata.usage?.cost ? [{ k: 'Session cost', v: `${metadata.usage.cost.amount} ${metadata.usage.cost.currency}` }] : []),
                       ...(metadata.tier ? [{ k: 'Subscription tier', v: metadata.tier.name }] : []),
+                      ...(metadata.usage?.used !== undefined && metadata.usage?.size
+                        ? [{ k: 'Quota', v: 'Click to inspect /usage quota and heatmap' }]
+                        : []),
                       { k: 'Action', v: 'Click to open /usage' },
                     ],
                   )}
@@ -4641,21 +4633,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                     Compact
                   </button>
                 )}
-                {showComposerBar && !isNarrowMobile && <button key="usage" size="sm" variant="quiet" icon="context"
-                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                  title="Check quota & usage (/usage)"
-                  hovercard={cachedHoverKv(
-                    'bar-usage-btn',
-                    `${metadata.usage?.used ?? ''}|${metadata.usage?.size ?? ''}|${metadata.usage?.cost?.amount ?? ''}|${metadata.usage?.cost?.currency ?? ''}|${metadata.tier?.name ?? ''}`,
-                    () => [
-                      ...(metadata.tier ? [{ k: 'Subscription tier', v: metadata.tier.name }] : []),
-                      ...(metadata.usage?.cost ? [{ k: 'Session cost', v: `${metadata.usage.cost.amount} ${metadata.usage.cost.currency}` }] : []),
-                      { k: 'Action', v: 'Click to inspect /usage quota' },
-                    ],
-                  )}
-                  onClick={openUsageModal}>
-                  {metadata.usage?.cost && metadata.usage.cost.amount > 0 ? `${metadata.usage.cost.amount.toFixed(4)} ${metadata.usage.cost.currency}` : 'Usage'}
-                </button>}
                 {showComposerBar && !isNarrowMobile && gitBranch && <button key="branch" size="sm" variant="quiet" icon="branch"
                   disabled={(!!permission || authBusy) && 'Finish current prompt'}
                   title={`${options.cwd} (${gitBranch}) · Click to inspect /changes`}
@@ -4697,7 +4674,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           <status key="bar" role="agy.dock.status" transparent>
             <seg key="state" priority={10}
               tone={busy || authBusy || agentConnecting || !!sessionOperation ? 'accent' : disconnected || phase.includes('failed') ? 'error' : agent ? 'success' : 'muted'}
-              text={authBusy ? 'Signing in' : sessionOperation ?? phase}
+              text={statusReady ? '' : (authBusy ? 'Signing in' : sessionOperation ?? phase)}
               title={disconnected && !agentConnecting ? 'Click to reconnect agy ACP' : busy ? 'Click to inspect running task (/tasks)' : undefined}
               onClick={() => {
                 if (disconnected && !agentConnecting && !authBusy) reconnectAgent();
@@ -4756,25 +4733,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 if (agent && !permission) openPanel({ kind: 'permissions' });
                 else showToast('Cannot open Permissions', configLockReason() ?? 'Wait until connected');
               }} />}
-            <seg key="sessions" priority={4} icon="history"
-              tone={(!agent || disconnected || !!permission || busy || changingConfig || !!sessionOperation) ? 'muted' : undefined}
-              text={sid ? sessionTitle(sid) : 'Sessions'}
-              hovercard={cachedHoverKv(
-                'seg-sessions',
-                `${sid}|${sid ? sessionTitle(sid) : ''}`,
-                () => [
-                  { k: 'Conversation', v: sid ? sessionTitle(sid) : 'No active session' },
-                  ...(sid ? [{ k: 'Session ID', v: sid }] : []),
-                  { k: 'Shortcut', v: 'Click or type /sessions' },
-                ],
-              )}
-              onClick={() => {
-                if (agent && !disconnected && !permission && !busy && !changingConfig && !sessionOperation) {
-                  openPanel({ kind: 'sessions' });
-                } else {
-                  showToast('Cannot open Sessions', configLockReason() ?? 'Wait until connected');
-                }
-              }} />
             <seg key="branch" priority={2} icon="branch"
               text={gitBranch ? `${workspaceName} · ${gitBranch}` : workspaceName}
               title={options.cwd} />
@@ -4808,32 +4766,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
               text={`Changes (${sessionDiffCount})`}
               title={`Inspect ${sessionDiffCount} session edit${sessionDiffCount === 1 ? '' : 's'} (/changes)`}
               onClick={() => { if (!permission && !authBusy) openPanel({ kind: 'changes' }); }} />}
-            <seg key="commands" side="right" priority={5} icon="slash" text="Commands"
-              tone={(!agent || disconnected || !!permission) ? 'muted' : undefined}
-              title="Commands (/)"
-              onClick={() => { if (agent && !disconnected && !permission) openPanel({ kind: 'commands' }); }} />
-            <seg key="settings" side="right" priority={6} icon="settings" text="Settings"
-              title="Settings & Preferences (/settings)"
-              onClick={() => { if (!permission && !authBusy) openPanel({ kind: 'settings' }); }} />
-            {!contextUsage && <seg key="usage" side="right" priority={5} icon="context" text="Usage"
-              tone={(!agent || disconnected || !!permission) ? 'muted' : undefined}
-              title="Usage & Quota (/usage)"
-              onClick={() => { if (agent && !disconnected && !permission) openPanel({ kind: 'report', report: 'usage' }); }} />}
-            <seg key="account" side="right" priority={8} icon="user"
-              text={metadata.tier && colsNow >= 96 ? metadata.tier.name : 'Account'}
-              hovercard={cachedHoverKv(
-                'seg-account',
-                `${disconnected ? 1 : agent ? 2 : 0}|${metadata.tier?.name ?? ''}`,
-                () => [
-                  { k: 'ACP', v: disconnected ? 'Disconnected' : agent ? 'Connected' : 'Connecting' },
-                  { k: 'Subscription tier', v: metadata.tier ? metadata.tier.name : 'Not reported' },
-                  { k: 'Shortcut', v: 'Click or type /account' },
-                ],
-              )}
-              onClick={() => { if (!permission && !authBusy) openPanel({ kind: 'account' }); }} />
-            <seg key="quit" side="right" priority={9} icon="power" text="Quit"
-              title="Quit frontend (Ctrl+Q)"
-              onClick={quit} />
           </status>
           {layout.showKeyLegend && <text key="keys" role="agy.dock.keys" wrap="word">
             <span s="key">Enter</span><span s="muted"> send  </span>

@@ -60,10 +60,9 @@ describe('agy-tern native Tern E2E smoke', () => {
     const composerBar = harness.findById('dock.shell.composer.composer-bar');
     expect(composerBar).toBeDefined();
     expect(harness.findById('dock.shell.dock-lift')?.p['role']).toBe('agy.dock.lift');
-    const usageButton = harness.findByKind('button', 'dock').find(node => node.id.endsWith('.usage'));
-    expect(usageButton).toBeDefined();
-    expect(String(usageButton?.p['text'])).toContain('Usage');
-    harness.sendAction(usageButton!.id, 'click');
+    const contextMeter = harness.findByKind('meter', 'dock').find(node => node.id.endsWith('.context'));
+    expect(contextMeter).toBeDefined();
+    harness.sendAction(contextMeter!.id, 'click');
     await harness.waitForText('Usage & Quota', 'layer', 5_000);
     harness.sendKey('esc');
     const panelDeadline = Date.now() + 4_000;
@@ -181,8 +180,8 @@ describe('agy-tern native Tern E2E smoke', () => {
     harness.sendText('/fixture-refresh');
     harness.sendKey('enter');
     await harness.waitForText('Local fixture metadata refreshed.', 'main', 6_000);
-    await harness.waitForNode(node => node.k === 'meter' && node.id.includes('context'), 5_000);
-    expect(harness.extractText('dock')).toContain('0.2500 fixture-credits');
+    const refreshedMeter = await harness.waitForNode(node => node.k === 'meter' && node.id.includes('context'), 5_000);
+    expect(String(refreshedMeter.p['title'] ?? '')).toContain('tokens');
 
     // Verify permission panel offers only allow_once/reject_once (never allow_always) and answers server optionId.
     harness.sendText('permission-rich');
@@ -322,8 +321,6 @@ describe('agy-tern native Tern E2E smoke', () => {
     expect(harness.findById('layer.picker')).toBeUndefined();
 
     // Verify chatbox shows workspace directory and active session context right inside omp.editor.
-    const ctxRow = harness.findById('dock.shell.composer.ctx');
-    expect(ctxRow).toBeDefined();
     expect(harness.extractText('dock')).toContain(basename(iso.workspace));
 
     // Verify /usage renders official quota + Antigravity usage activity heatmap inside /usage Overview.
