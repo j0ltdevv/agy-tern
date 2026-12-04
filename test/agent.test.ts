@@ -269,6 +269,7 @@ describe('official ACP subprocess boundary', () => {
       loadSession: true,
       resumeSession: true,
       closeSession: true,
+      forkSession: true,
       additionalDirectories: true,
       appendSystemPrompt: false,
     });
@@ -463,6 +464,7 @@ describe('official ACP subprocess boundary', () => {
       loadSession: false,
       resumeSession: false,
       closeSession: false,
+      forkSession: false,
       additionalDirectories: false,
       appendSystemPrompt: false,
     });
@@ -902,6 +904,21 @@ describe('official ACP subprocess boundary', () => {
     sessions.push(yoloSession);
     await yoloSession.prompt('inspect');
     expect(JSON.parse(await nextText(yolo)).argv).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions']);
+  });
+
+  test('forks the active session through ACP session/fork when advertised', async () => {
+    const session = await open(observer());
+    expect(session.capabilities.forkSession).toBe(true);
+    const original = session.sessionId;
+    await session.forkSession!(original);
+    expect(session.sessionId).toBe('fixture-forked');
+    expect(session.sessionId).not.toBe(original);
+  });
+
+  test('refuses to fork when the agent does not advertise session/fork', async () => {
+    const session = await open(observer(), 'unsupported-sessions');
+    expect(session.capabilities.forkSession).toBe(false);
+    await expect(session.forkSession!('fixture-session')).rejects.toThrow('does not support forking sessions');
   });
 
   test('supports resumeSession, closeSession, embeddedContext blocks, --add-dir, --agent, and current_mode_update', async () => {

@@ -228,7 +228,7 @@ const connection = agent({ name: 'local-protocol-fixture' })
       agentCapabilities: {
         ...(scenario.startsWith('agy-tern-unsupported-sessions-') ? {} : {
           loadSession: true,
-          sessionCapabilities: { list: {}, resume: {}, close: {}, additionalDirectories: {} },
+          sessionCapabilities: { list: {}, resume: {}, close: {}, fork: {}, additionalDirectories: {} },
         }),
         ...(scenario.startsWith('agy-tern-unsupported-auth-') ? {} : { auth: { logout: {} } }),
         promptCapabilities: scenario.startsWith('agy-tern-no-images-')
@@ -451,6 +451,17 @@ const connection = agent({ name: 'local-protocol-fixture' })
     usage = target.usage;
     return { configOptions };
   })
+  .onRequest('session/fork', (params: unknown) => params as { sessionId?: string }, (async (context: { params: { sessionId?: string } }) => {
+    const target = context.params.sessionId;
+    if (!target || !storedSessions.has(target)) throw new RequestError(-32602, 'fixture session not found');
+    previousSessionId = sessionId;
+    sessionId = 'fixture-forked';
+    return {
+      sessionId,
+      configOptions,
+      _meta: { antigravity: { tier: { name: 'Synthetic Pro', id: 'synthetic-pro' } } },
+    };
+  }) as never)
   .onRequest(methods.agent.session.close, async ({ params }) => {
     if (!storedSessions.has(params.sessionId)) throw new RequestError(-32602, 'fixture session not found');
     storedSessions.delete(params.sessionId);

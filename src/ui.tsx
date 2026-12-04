@@ -2540,6 +2540,26 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     });
   }
 
+  function forkConversation(): void {
+    if (!agent) {
+      showToast('Cannot fork yet', 'Wait until connected');
+      return;
+    }
+    if (!agent.forkSession) {
+      showToast('Fork unavailable', 'This agy version does not advertise ACP session/fork');
+      return;
+    }
+    runSessionAction('Forking conversation', async connected => {
+      await persistActiveTranscript();
+      clearReplayState();
+      await connected.forkSession!(connected.sessionId);
+      void startConfigSync(connected, false);
+      phase = 'Ready';
+      closePanel();
+      showToast('Conversation forked', 'The new session continues from here');
+    });
+  }
+
   function newConversation(): void {
     runSessionAction('Starting conversation', async connected => {
       await persistActiveTranscript();
@@ -2810,6 +2830,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           if (args) { panelDraft = { text: args, cursor: args.length }; render(); }
           return;
         case 'new': newConversation(); return;
+        case 'fork': forkConversation(); return;
         case 'rename':
           openPanel({ kind: 'rename', sessionId: stateManager.activeSessionId });
           if (args) { panelDraft = { text: args, cursor: args.length }; render(); }

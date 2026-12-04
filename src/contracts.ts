@@ -81,6 +81,7 @@ export interface AgentSession {
     readonly loadSession: boolean;
     readonly resumeSession?: boolean;
     readonly closeSession?: boolean;
+    readonly forkSession?: boolean;
     readonly additionalDirectories?: boolean;
     readonly appendSystemPrompt?: boolean;
   };
@@ -93,6 +94,7 @@ export interface AgentSession {
   loadSession(sessionId: string): Promise<void>;
   resumeSession?(sessionId: string): Promise<void>;
   closeSession?(sessionId: string): Promise<void>;
+  forkSession?(sessionId: string): Promise<void>;
   setConfigOption(configId: string, value: string | boolean): Promise<void>;
   prompt(text: string, images?: readonly ImageAttachment[], resources?: readonly ResourceAttachment[]): Promise<string>;
   cancel(): Promise<void>;

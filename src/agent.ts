@@ -201,6 +201,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     loadSession: false,
     resumeSession: false,
     closeSession: false,
+    forkSession: false,
     additionalDirectories: false,
     appendSystemPrompt: false,
   };
@@ -558,6 +559,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
       loadSession: initialized.agentCapabilities?.loadSession === true,
       resumeSession: initialized.agentCapabilities?.sessionCapabilities?.resume != null,
       closeSession: initialized.agentCapabilities?.sessionCapabilities?.close != null,
+      forkSession: (initialized.agentCapabilities?.sessionCapabilities as Record<string, unknown> | undefined)?.['fork'] != null,
       additionalDirectories: initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories != null,
       appendSystemPrompt: supportsSystemPromptAppend(initialized.agentCapabilities),
     });
@@ -755,6 +757,52 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     return lifecycleMutation;
   }
 
+  function forkSession(targetId: string): Promise<void> {
+    try {
+      assertOpen();
+      if (!capabilities.forkSession) throw new Error('Antigravity ACP does not support forking sessions.');
+      if (!targetId) throw new Error('An Antigravity session id is required.');
+      if (activePrompt) throw new Error('An Antigravity prompt is already running. Cancel it or wait before forking.');
+      if (cancellation) throw new Error('Antigravity cancellation is still in progress.');
+      if (configMutation) throw new Error('Antigravity configuration is still being changed.');
+      if (lifecycleMutation) throw new Error('An Antigravity session lifecycle operation is already running.');
+      if (permissions.size) throw new Error('An Antigravity permission request is still awaiting an answer.');
+      if (elicitations.size) throw new Error('An Antigravity follow-up question is still awaiting an answer.');
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const staged: PendingSession = { updates: [] };
+    pendingSession = staged;
+    const addDirParam = capabilities.additionalDirectories && extraDirs.length ? { additionalDirectories: extraDirs } : {};
+    const systemPromptMetaParam = capabilities.appendSystemPrompt && options.appendSystemPrompt
+      ? { _meta: { antigravity: { systemPrompt: { append: options.appendSystemPrompt } } } }
+      : {};
+    lifecycleMutation = sessionRequest(async (requestOptions) => {
+      // session/fork is an ACP extension that the stable SDK types do not expose yet.
+      // Keep the call as a member expression so `this` stays bound to the client context.
+      const response = await (agentConnection.agent.request as unknown as (
+        method: string,
+        params: unknown,
+        options: unknown,
+      ) => Promise<{ sessionId?: string; configOptions?: SessionConfigOption[] | null; _meta?: Record<string, unknown> | null }>)('session/fork', {
+        sessionId: targetId, cwd, mcpServers: [], ...addDirParam, ...systemPromptMetaParam,
+      }, requestOptions);
+      if (typeof response?.sessionId !== 'string' || !response.sessionId) {
+        throw new Error('Invalid Antigravity ACP session/fork response: missing sessionId.');
+      }
+      commitSession(response.sessionId, response.configOptions ?? [], staged, parseTier(response?._meta));
+    }, {
+      trackProgress: true,
+      label: 'session/fork',
+    }).catch((cause: unknown) => {
+      throw failure ?? explainError(cause, stderrTail);
+    }).finally(() => {
+      pendingSession = undefined;
+      lifecycleMutation = undefined;
+    });
+    return lifecycleMutation;
+  }
+
   function closeSession(targetId: string): Promise<void> {
     try {
       assertOpen();
@@ -928,6 +976,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     loadSession: (targetId) => changeSession(targetId, 'load'),
     resumeSession: (targetId) => changeSession(targetId, 'resume'),
     closeSession,
+    forkSession,
     setConfigOption,
     prompt,
     cancel,

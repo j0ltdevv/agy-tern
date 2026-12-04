@@ -1,6 +1,6 @@
 import type { AvailableCommand, SessionConfigOption, SessionConfigSelectOption } from '@agentclientprotocol/sdk';
 
-export type LocalCommand = 'help' | 'keys' | 'update' | 'model' | 'effort' | 'mode' | 'settings' | 'usage' | 'context' | 'credits' | 'changelog' | 'permissions' | 'sessions' | 'turns' | 'queue' | 'new' | 'rename' | 'account' | 'switch-account' | 'login' | 'changes' | 'commits' | 'tasks' | 'paste-image' | 'find' | 'export' | 'expand' | 'collapse' | 'mcp' | 'plugins' | 'agents' | 'templates' | 'remote-control' | 'follow' | 'profile' | 'doc' | 'worktree' | 'rewind' | 'pin-file' | 'mic' | 'agy' | 'exit';
+export type LocalCommand = 'help' | 'keys' | 'update' | 'model' | 'effort' | 'mode' | 'settings' | 'usage' | 'context' | 'credits' | 'changelog' | 'permissions' | 'sessions' | 'turns' | 'queue' | 'new' | 'fork' | 'rename' | 'account' | 'switch-account' | 'login' | 'changes' | 'commits' | 'tasks' | 'paste-image' | 'find' | 'export' | 'expand' | 'collapse' | 'mcp' | 'plugins' | 'agents' | 'templates' | 'remote-control' | 'follow' | 'profile' | 'doc' | 'worktree' | 'rewind' | 'pin-file' | 'mic' | 'agy' | 'exit';
 export type CommandCategory = 'frontend' | 'workflow' | 'skill';
 
 const CORE_WORKFLOWS = new Set([
@@ -49,6 +49,7 @@ const LOCAL: readonly Command[] = [
   { name: 'permissions', local: 'permissions', description: 'Inspect mode, approval policy and sandbox visibility' },
   { name: 'sessions', local: 'sessions', description: 'Browse and resume conversations in this workspace' },
   { name: 'new', local: 'new', description: 'Start a separate conversation through official ACP' },
+  { name: 'fork', local: 'fork', description: 'Branch this conversation into a new ACP session (server-side fork)' },
   { name: 'rename', local: 'rename', description: 'Set a local name for this conversation' },
   { name: 'credits', local: 'credits', description: 'Read the official CLI account credits report' },
   { name: 'changelog', local: 'changelog', description: 'Read the official CLI release notes' },
