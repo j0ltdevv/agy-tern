@@ -2,6 +2,13 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [3.3.0] - 2026-12-06
+
+### Changed
+- **Chat surface by default**: `agy-tern` now opens as a Tern chat (`mode:"inline"`, `role:"omp.session"`), so Tern treats the pane as an agent: Agents widget, needs-attention inbox, turn notifications, and the user's chat style. `--screen` keeps the previous full-screen surface.
+- The composer's model chip is marked `composerPart="model"`, so Tern's chat chrome reads it.
+- The welcome screen no longer shows the four suggestion shortcuts, and keeps one short line of help.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added (jolt build)
