@@ -35,6 +35,7 @@ Usage: agy-tern [--cwd DIRECTORY] [--add-dir DIRECTORY]... [--agy EXECUTABLE]
   --native-chat            Open in Tern inline native chat mode (Reader/Spine/Console, Fold Work)
   --screen                 Open in full-screen surface mode (overrides saved native-chat pref)
   -p, --print              Run non-interactive headless prompt via official agy CLI
+  --safe                   Ask agy before each tool (default: auto-approve, like omp)
   -c, --continue           Resume/load the most recent conversation in this workspace
   -r, --resume ID          Resume/load a specific conversation ID on startup (alias: --conversation)
   --conversation ID        Resume/load a specific conversation ID on startup
@@ -79,6 +80,7 @@ export interface ParsedCliArgs {
   maxFps?: number;
   motion?: MotionPref;
   surfaceMode?: SurfaceModePref;
+  safe: boolean;
   continueLast: boolean;
   conversationId?: string;
   initialPrompt?: string;
@@ -186,6 +188,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       doctorJson: false,
       cwd,
       additionalDirectories: [],
+      safe: false,
       ...(agy ? { agy } : {}),
       continueLast: false,
     };
@@ -197,6 +200,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       doctorJson: false,
       cwd: resolve(baseCwd),
       additionalDirectories: [],
+      safe: false,
       continueLast: false,
     };
   }
@@ -219,6 +223,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
         doctorJson: false,
         cwd: resolve(baseCwd),
         additionalDirectories: [],
+        safe: false,
         continueLast: false,
       };
     }
@@ -236,6 +241,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       doctorJson: false,
       cwd: resolve(baseCwd),
       additionalDirectories: [],
+      safe: false,
       continueLast: false,
     };
   }
@@ -263,6 +269,8 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       motion: { type: 'string' },
       'native-chat': { type: 'boolean' },
       screen: { type: 'boolean' },
+      safe: { type: 'boolean' },
+      yolo: { type: 'boolean' },
       continue: { type: 'boolean', short: 'c' },
       conversation: { type: 'string' },
       resume: { type: 'string', short: 'r' },
@@ -283,6 +291,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       doctorJson: false,
       cwd: resolve(baseCwd),
       additionalDirectories: [],
+      safe: false,
       continueLast: false,
     };
   }
@@ -294,6 +303,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
       doctorJson: false,
       cwd: resolve(baseCwd),
       additionalDirectories: [],
+      safe: false,
       continueLast: false,
     };
   }
@@ -360,6 +370,7 @@ export function parseCliArgs(argv: readonly string[], baseCwd = process.cwd()): 
     ...(maxFps !== undefined ? { maxFps } : {}),
     ...(motion !== undefined ? { motion } : {}),
     ...(values['native-chat'] ? { surfaceMode: 'native-chat' as const } : values.screen ? { surfaceMode: 'screen' as const } : {}),
+    safe: !!values.safe,
     continueLast: !!values.continue,
     conversationId: conversationId?.trim(),
     initialPrompt: values['prompt-interactive'] ?? positionals[0],

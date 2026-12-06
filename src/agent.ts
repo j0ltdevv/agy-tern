@@ -186,6 +186,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     ...extraDirs.flatMap(dir => ['--add-dir', dir]),
     ...(options.agentName ? ['--agent', options.agentName] : []),
     ...(options.logFile ? ['--log-file', options.logFile] : []),
+    ...(options.skipPermissions ? ['--dangerously-skip-permissions'] : []),
   ];
   const spec = buildSpawnSpec(executable, acpArgs);
   const child = spawn(spec.command, spec.args, {

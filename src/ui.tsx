@@ -239,7 +239,8 @@ import {
   WelcomeEmptyState,
   WorkingHudRow,
 } from './ui-dock';
-import { countActiveSubagents, groupTranscriptEntries } from './subagents';
+import { FleetTray } from './fleet-tray';
+import { countActiveSubagents, groupTranscriptEntries, parseSubagentToolStep, type TranscriptGroupItem } from './subagents';
 import { registerHangupHandler, shouldDropToShellOnQuit, unregisterHangupHandler } from './platform';
 import { WorkspaceProfilesStore, type WorkspaceProfile } from './workspace-profiles';
 
@@ -279,6 +280,15 @@ function thinkingToEffort(value: string | undefined): 'off' | 'minimal' | 'low' 
   if (normalized === 'max') return 'max';
   if (normalized === 'medium' || normalized === 'med') return 'medium';
   return 'high';
+}
+
+function modelProviderIcon(modelIdOrLabel: string): string {
+  if (/claude|anthropic/i.test(modelIdOrLabel)) return 'provider:anthropic';
+  if (/gpt|openai|\bo[134]\b/i.test(modelIdOrLabel)) return 'provider:openai';
+  if (/deepseek/i.test(modelIdOrLabel)) return 'provider:deepseek';
+  if (/mistral/i.test(modelIdOrLabel)) return 'provider:mistral';
+  if (/grok|xai/i.test(modelIdOrLabel)) return 'provider:xai';
+  return 'provider:google';
 }
 
 export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchState): Promise<NativeChatResult> {
@@ -397,6 +407,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let approvalChoice = 0;
   let busy = false;
   let cancelling = false;
+  let trayPeekRef: string | null = null;
+  let showTape = false;
   let disconnected = false;
   let agentConnecting = false;
   let quitting = false;
@@ -505,6 +517,16 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
   let cachedSessionDiffs: SessionDiffItem[] = [];
   let turnStreamChars = 0;
   let turnFirstChunkAt: number | undefined;
+  let lastTurnTokPerSec: number | undefined;
+  let steerAfterCancel = false;
+  let lastPaneTitle = '';
+
+  function pushPaneTitle(title: string): void {
+    if (title === lastPaneTitle) return;
+    lastPaneTitle = title;
+    if (!process.stdout.isTTY) return;
+    process.stdout.write(`\x1b]0;${title.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 120)}\x07`);
+  }
 
   function notifyAttention(title: string, body: string): void {
     sendTerminalAttention(title, body);
@@ -2984,6 +3006,26 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     });
   }
 
+  function forkConversation(): void {
+    if (!agent) {
+      showToast('Cannot fork yet', 'Wait until connected');
+      return;
+    }
+    if (!agent.forkSession) {
+      showToast('Fork unavailable', 'This agy version does not advertise ACP session/fork');
+      return;
+    }
+    runSessionAction('Forking conversation', async connected => {
+      await persistActiveTranscript();
+      clearReplayState();
+      await connected.forkSession!(connected.sessionId);
+      void startConfigSync(connected, false);
+      phase = 'Ready';
+      closePanel();
+      showToast('Conversation forked', 'The new session continues from here');
+    });
+  }
+
   function newConversation(): void {
     runSessionAction('Starting conversation', async connected => {
       await persistActiveTranscript();
@@ -3315,6 +3357,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           forkActiveSession(args);
           return;
         case 'new': newConversation(); return;
+        case 'fork': forkConversation(); return;
         case 'rename':
           openPanel({ kind: 'rename', sessionId: stateManager.activeSessionId });
           if (args) { panelDraft = { text: args, cursor: args.length }; render(); }
@@ -3663,6 +3706,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       const charsPerSec = turnFirstChunkAt && streamedChars > 0
         ? Math.round((streamedChars / Math.max(250, Date.now() - turnFirstChunkAt)) * 1000)
         : undefined;
+      if (charsPerSec !== undefined) {
+        lastTurnTokPerSec = Math.max(1, Math.round(charsPerSec / 4));
+      }
       const ctxPct = formatContextUsage(metadata.usage)?.percent;
       if (elapsed > 0) {
         const turnCount = activeConv.entries.filter(e => e.type === 'message' && e.role === 'user').length;
@@ -3680,6 +3726,17 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       activeConv.finishTurn(Date.now(), !completedNormally);
       if (activeConv === stateManager.getConversation()) {
         void persistActiveTranscript();
+        const activeSid = stateManager.activeSessionId;
+        if (activeSid && !localNames.get(activeSid) && !sessionInfo.get(activeSid)?.title) {
+          const firstUser = activeConv.entries.find(entry => entry.type === 'message' && entry.role === 'user');
+          if (firstUser?.type === 'message') {
+            const label = firstUser.text.replace(/\s+/g, ' ').trim().slice(0, 48);
+            if (label) {
+              localNames.set(activeSid, label);
+              void names.set(activeSid, label);
+            }
+          }
+        }
       }
       busy = false;
       turnStartedAt = undefined;
@@ -3710,7 +3767,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         refreshWorkspaceFiles();
       }
       const currentState = stateManager.getActive();
-      if (completedNormally && !quitting && !disconnected && !permissions.length && currentState.queuedPrompts.length > 0) {
+      const steering = steerAfterCancel;
+      steerAfterCancel = false;
+      if ((completedNormally || steering) && !quitting && !disconnected && !permissions.length && currentState.queuedPrompts.length > 0) {
         const next = stateManager.drainNextQueued();
         if (next) {
           submitPrompt(formatPromptWithAttachments(next.text, next.files, next.dirs), next.images, next.files, next.dirs);
@@ -3837,6 +3896,26 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       return;
     }
     submitPrompt(formatPromptWithAttachments(text, filesToSend, dirsToSend), imagesToSend, filesToSend, dirsToSend);
+  }
+
+  function steerActiveTurn(): void {
+    if (!busy || changingConfig || sessionOperation || authBusy || permissions.length || !agent || disconnected) return;
+    const st = stateManager.getActive();
+    const text = st.draft.text;
+    const filesToSend = mergePinnedAndAttachedFiles(st.pinnedFiles, st.attachedFiles);
+    const dirsToSend = [...st.attachedDirs];
+    const imagesToSend = [...st.attachedImages];
+    if (!text.trim() && !filesToSend.length && !dirsToSend.length && !imagesToSend.length) {
+      surface?.focus(DOCK_DRAFT_ID);
+      showToast('Type a steering note in the composer, then click Steer');
+      return;
+    }
+    stateManager.clearPendingDraftInputs();
+    st.queuedPrompts.unshift({ id: `steer-${Date.now().toString(36)}`, text, files: filesToSend, dirs: dirsToSend, images: imagesToSend });
+    steerAfterCancel = true;
+    stop();
+    showToast('Steering active turn', text.trim() || 'Redirecting next turn');
+    render();
   }
 
   function autocomplete(): Command[] {
@@ -4540,6 +4619,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const conv = stateManager.getConversation();
     const st = stateManager.getActive();
     const sid = stateManager.activeSessionId;
+    pushPaneTitle(`AGY: ${sid ? sessionTitle(sid) : workspaceName}`);
     const permission = permissions[0];
     const approvalCall = permission && (conv.getTool(permission.request.toolCall.toolCallId)?.call ?? permission.request.toolCall);
     const approvalSummary = approvalCall ? summarizeToolCall(approvalCall, options.cwd) : undefined;
@@ -4646,9 +4726,11 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             : 'hud:turn',
       activeToolTop?.startedAt ?? latestBgStep?.startedAt ?? (startupBusy ? connectStartedAt : turnStartedAt),
     );
-    const streamRate = busy && turnStreamChars > 0 && turnFirstChunkAt
-      ? Math.max(1, Math.round(turnStreamChars / Math.max(0.25, (renderNow - turnFirstChunkAt) / 1000)))
+    const liveTokPerSec = busy && turnStreamChars > 0 && turnFirstChunkAt
+      ? Math.max(1, Math.round((turnStreamChars / 4) / Math.max(0.25, (renderNow - turnFirstChunkAt) / 1000)))
       : undefined;
+    const displayTokPerSec = liveTokPerSec ?? lastTurnTokPerSec;
+    const streamRate = liveTokPerSec;
     const draftDecor = extractInlineReferenceDecor(st.draft.text, st.attachedFiles, st.attachedDirs, st.attachedImages);
     const layout = currentResponsiveLayout({
       hasPermission: !!permission,
@@ -4804,6 +4886,66 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       return record.node;
     };
     const useNativeChat = (launch?.surfaceMode ?? userPrefs.surfaceMode) === 'native-chat';
+    const isCompactPlainRead = (entry: TranscriptEntry): entry is ToolStep => {
+      if (entry.type !== 'tool' || entry.call.kind !== 'read' || entry.call.status !== 'completed') return false;
+      if (parseSubagentToolStep(entry)) return false;
+      const summary = summarizeToolCall(entry.call, options.cwd);
+      return summary.targetKind === 'path' && !!summary.target && !summary.hasDiff;
+    };
+    const renderTranscriptNodes = (): JSX.Element[] => {
+      const nodes: JSX.Element[] = [];
+      const subagentGroups = new Map<number, Extract<TranscriptGroupItem, { kind: 'subagent-group' }>>();
+      for (const item of groupTranscriptEntries(visibleEntries)) {
+        if (item.kind === 'subagent-group') subagentGroups.set(item.indices[0]!, item);
+      }
+      let i = 0;
+      while (i < visibleEntries.length) {
+        const group = subagentGroups.get(i);
+        if (group) {
+          const anyRunning = group.steps.some(s => s.call.status === 'in_progress' || s.call.status === 'pending');
+          const open = st.thoughtFoldOverrides.get(group.id) ?? (userPrefs.toolDisplay === 'expanded' || anyRunning);
+          const stepSig = group.steps
+            .map(s => `${s.id}:${conv.revisionOf(s)}:${String(st.toolFoldOverrides.get(s.id) ?? '')}`)
+            .join('|');
+          const sig = `${group.id}|${open ? 1 : 0}|${stepSig}|${userPrefs.diffMode}|${pathPresenceCache.version}`;
+          const settled = !anyRunning && !busy && !replayCoordinator.isReplaying;
+          const node = <SubagentGroupCard key={group.id} id={group.id} steps={group.steps}
+            callbacks={entryCallbacks} open={open}
+            onToggle={nextOpen => { st.thoughtFoldOverrides.set(group.id, nextOpen); render(); }} />;
+          renderedEntries.push({ wireId: `main.conversation.${group.id}`, sig, settled, node });
+          nodes.push(node);
+          i = group.indices[group.indices.length - 1]! + 1;
+          continue;
+        }
+        const entry = visibleEntries[i]!;
+        if (isCompactPlainRead(entry)) {
+          let j = i + 1;
+          while (j < visibleEntries.length && isCompactPlainRead(visibleEntries[j]!)) j++;
+          if (j - i >= 2) {
+            const group = visibleEntries.slice(i, j) as ToolStep[];
+            nodes.push(
+              <row key={`reads:${group[0]!.id}`} role="omp.reads" gap="xs" wrap align="center">
+                {group.map(step => {
+                  const summary = summarizeToolCall(step.call, options.cwd);
+                  const target = summary.target ?? '';
+                  const label = basename(target) || target;
+                  return <button key={step.id} size="sm" variant="quiet" icon="file"
+                    title={`Inspect ${target}`}
+                    onClick={() => { if (target) entryCallbacks.onInspectFile?.(resolve(options.cwd, target)); }}>
+                    {label}
+                  </button>;
+                })}
+              </row>,
+            );
+            i = j;
+            continue;
+          }
+        }
+        nodes.push(renderEntryNode(entry, i));
+        i++;
+      }
+      return nodes;
+    };
     const dockSessionKey = sid || '__boot__';
     if (sid && composerDockedSessions.has('__boot__')) {
       composerDockedSessions.add(sid);
@@ -4833,26 +4975,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           <button size="sm" variant="quiet" onClick={() => { st.historyVisibleCount = totalEntries; render(); }}>Show all ({totalEntries})</button>
         </row>
       </row>}
-      {visibleEntries.length ? groupTranscriptEntries(visibleEntries).map(item => {
-        if (item.kind === 'single') return renderEntryNode(item.entry, item.index);
-        const anyRunning = item.steps.some(s => s.call.status === 'in_progress' || s.call.status === 'pending');
-        const open = st.thoughtFoldOverrides.get(item.id) ?? (userPrefs.toolDisplay === 'expanded' || anyRunning);
-        const stepSig = item.steps
-          .map(s => `${s.id}:${conv.revisionOf(s)}:${String(st.toolFoldOverrides.get(s.id) ?? '')}`)
-          .join('|');
-        const sig = `${item.id}|${open ? 1 : 0}|${stepSig}|${userPrefs.diffMode}|${pathPresenceCache.version}`;
-        const settled = !anyRunning && !busy && !replayCoordinator.isReplaying;
-        const node = <SubagentGroupCard key={item.id} id={item.id} steps={item.steps}
-          callbacks={entryCallbacks} open={open}
-          onToggle={nextOpen => { st.thoughtFoldOverrides.set(item.id, nextOpen); render(); }} />;
-        renderedEntries.push({
-          wireId: `main.conversation.${item.id}`,
-          sig,
-          settled,
-          node,
-        });
-        return node;
-      }) :
+      {visibleEntries.length ? renderTranscriptNodes() :
         <WelcomeEmptyState
           useNativeChat={useNativeChat}
           compactEmpty={layout.compactEmpty}
@@ -4874,6 +4997,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         />}
     </>;
     const activeSubagentCount = countActiveSubagents(conv.entries);
+    const colsNow = viewportCols();
+    const isNarrowMobile = colsNow < 64;
     const canSendQueueHead = !busy && !permission && !changingConfig && !sessionOperation && !authBusy && !!agent && !disconnected;
     const canSendExternal = Boolean(agent && !disconnected && !authBusy && !permissions.length && !changingConfig && !sessionOperation);
     const view: Renderable = {
@@ -5006,49 +5131,21 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             }}
             onManage={() => openPanel({ kind: 'queue' })}
           />}
-          <col key="composer" role="omp.editor" {...({ composerPart: 'composer', foldUnfocused: false } as Record<string, unknown>)} tone={busy ? 'pending' : undefined} gap="xs">
-            {rowsNow >= 12 && <row key="ctx" role="agy.composer.context" justify="between" align="center" gap="sm" wrap>
-              <button size="sm" variant="quiet" icon="folder"
-                disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                title={`Working directory: ${options.cwd}${activeAdditionalDirs.length ? ` (+${activeAdditionalDirs.length} --add-dir)` : ''}`}
-                hovercard={cachedHoverKv(
-                  'composer-cwd',
-                  `${options.cwd}|${gitBranch ?? ''}|${activeAdditionalDirs.join(',')}`,
-                  () => [
-                    { k: 'Directory', v: options.cwd },
-                    ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
-                    ...(activeAdditionalDirs.length ? [{ k: 'Extra dirs', v: activeAdditionalDirs.join(', ') }] : []),
-                    { k: 'Action', v: 'Click to inspect /changes' },
-                  ],
-                )}
-                onClick={() => openPanel({ kind: 'changes' })}>
-                {gitBranch
-                  ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})`
-                  : formatCompactWorkspacePath(options.cwd, 30)}
-              </button>
-              <button size="sm" variant="quiet" icon="history"
-                disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                title={sid ? `Active session: ${sessionTitle(sid)} (${sid})` : 'Connecting session'}
-                hovercard={cachedHoverKv(
-                  'composer-session',
-                  `${sid}|${sid ? sessionTitle(sid) : ''}|${phase}`,
-                  () => [
-                    { k: 'Session', v: sid ? sessionTitle(sid) : phase },
-                    ...(sid ? [{ k: 'Session ID', v: sid }] : []),
-                    { k: 'Action', v: 'Click to browse /sessions' },
-                  ],
-                )}
-                onClick={() => openPanel({ kind: 'sessions' })}>
-                {sid
-                  ? (() => {
-                    const label = sessionTitle(sid);
-                    const maxLen = 22;
-                    const short = label.length > maxLen ? `${label.slice(0, maxLen - 3)}...` : label;
-                    return `${short} · ${sid.slice(0, 8)}`;
-                  })()
-                  : phase}
-              </button>
-            </row>}
+          <FleetTray
+            entries={conv.entries}
+            sessionProcs={sessionProcs}
+            cwd={options.cwd}
+            now={renderNow}
+            busy={busy}
+            peekRef={trayPeekRef}
+            showTape={showTape}
+            onTogglePeek={ref => { trayPeekRef = trayPeekRef === ref ? null : ref; render(); }}
+            onToggleTape={() => { showTape = !showTape; render(); }}
+            onSteer={steerActiveTurn}
+            onStop={stop}
+            onKillProcess={proc => killTaskProcess(proc, false)}
+          />
+          <col key="composer" role="omp.editor" {...({ composerPart: 'composer', foldUnfocused: !isNarrowMobile } as Record<string, unknown>)} tone={busy ? 'pending' : undefined} gap="xs">
             {hasAttachments && <row key="attachments" role="omp.composer.chips" gap="xs" wrap>
               {st.pinnedFiles.map(file => <attachment key={`pin:${file}`} variant="chip" ext="PIN"
                 name={basename(file)} path={file} meta={`${file} · pinned sticky`}
@@ -5161,17 +5258,38 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 onSend={handleExternalSend}
                 onAction={{ send, stop }} />
             </row>
-            <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="sm" wrap>
+            <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="md" wrap>
               <row role="agy.composer.bar.left" gap="xs" align="center" wrap>
-                {showComposerBar && currentModel && <button size="sm" variant="quiet" icon="model"
-                  disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
-                  title="Change model (/model)"
-                  onClick={() => openPanel({ kind: 'config', id: currentModel.id })}>
-                  {configLabel(currentModel)}
+                {showComposerBar && <button role="agy.chip.cwd" size="sm" variant="quiet" icon="folder"
+                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
+                  title={`Working directory: ${options.cwd}${options.additionalDirectories?.length ? ` (+${options.additionalDirectories.length} --add-dir)` : ''}`}
+                  hovercard={cachedHoverKv(
+                    'composer-cwd',
+                    `${options.cwd}|${gitBranch ?? ''}|${options.additionalDirectories?.join(',') ?? ''}`,
+                    () => [
+                      { k: 'Directory', v: options.cwd },
+                      ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
+                      ...(options.additionalDirectories?.length ? [{ k: 'Extra dirs', v: options.additionalDirectories.join(', ') }] : []),
+                      { k: 'Action', v: 'Click to inspect /changes' },
+                    ],
+                  )}
+                  onClick={() => openPanel({ kind: 'changes' })}>
+                  {gitBranch ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})` : formatCompactWorkspacePath(options.cwd, 30)}
                 </button>}
-                {showComposerBar && currentThinking && <row role="agy.composer.effort" gap="xs" align="center">
+                {showComposerBar && currentModel && <row gap="xs" align="center">
+                  <avatar variant="circle" size="xs"
+                    icon={modelProviderIcon(`${currentModel.currentValue} ${configLabel(currentModel)}`)}
+                    text={configLabel(currentModel)} />
+                  <button role="agy.chip.model" size="sm" variant="quiet"
+                    disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
+                    title="Change model (/model)"
+                    onClick={() => openPanel({ kind: 'config', id: currentModel.id })}>
+                    {isNarrowMobile ? configLabel(currentModel).replace(/^Gemini\s+/i, '') : configLabel(currentModel)}
+                  </button>
+                </row>}
+                {showComposerBar && currentThinking && <row gap="xs" align="center">
                   <effort level={thinkingToEffort(String(currentThinking.currentValue))} />
-                  <button size="sm" variant="quiet"
+                  <button role="agy.chip.effort" size="sm" variant="quiet"
                     disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
                     title="Change thinking effort (/effort)"
                     onClick={() => openPanel({ kind: 'config', id: currentThinking.id })}>
@@ -5194,11 +5312,11 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 </button>}
               </row>
               <row role="agy.composer.bar.right" gap="sm" align="center" wrap>
-                {showComposerBar && contextUsage && <meter key="context" style="bar" size="sm"
+                {showComposerBar && contextUsage && !isNarrowMobile && <meter key="context" style="bar" size="sm"
                   value={contextUsage.percent / 100}
                   thresholds={{ warn: 0.75, bad: 0.9 }}
-                  label={contextUsage.summary}
-                  title={`Session context: ${metadata.usage?.used.toLocaleString()} / ${metadata.usage?.size.toLocaleString()} tokens (click for /usage)`}
+                  label={`${contextUsage.percent}%`}
+                  title={`Context ${contextUsage.percent}% · ${metadata.usage?.used.toLocaleString()} / ${metadata.usage?.size.toLocaleString()} tokens · click for usage and quota`}
                   hovercard={cachedHoverKv(
                     'bar-context',
                     `${metadata.usage?.used ?? ''}|${metadata.usage?.size ?? ''}|${metadata.usage?.cost?.amount ?? ''}|${metadata.usage?.cost?.currency ?? ''}|${metadata.tier?.name ?? ''}`,
@@ -5207,10 +5325,21 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                       { k: 'Window', v: `${metadata.usage?.size.toLocaleString()} tokens` },
                       ...(metadata.usage?.cost ? [{ k: 'Session cost', v: `${metadata.usage.cost.amount} ${metadata.usage.cost.currency}` }] : []),
                       ...(metadata.tier ? [{ k: 'Subscription tier', v: metadata.tier.name }] : []),
+                      ...(metadata.usage?.used !== undefined && metadata.usage?.size
+                        ? [{ k: 'Quota', v: 'Click to inspect /usage quota and heatmap' }]
+                        : []),
                       { k: 'Action', v: 'Click to open /usage' },
                     ],
                   )}
                   onClick={openUsageModal} />}
+                {showComposerBar && displayTokPerSec !== undefined && (
+                  <rate key="tok-rate" value={displayTokPerSec} unit="tok/s" />
+                )}
+                {showComposerBar && contextUsage && isNarrowMobile && <button key="context-compact" size="sm" variant="quiet"
+                  title={`Context ${contextUsage.percent}% · Click for /usage`}
+                  onClick={openUsageModal}>
+                  {`${contextUsage.percent}%`}
+                </button>}
                 {showComposerBar && contextUsage && contextUsage.percent >= 75 && !busy && agent && !disconnected && !permission && (
                   <button key="compact-advisor" size="sm"
                     variant={contextUsage.percent >= 90 ? 'danger' : 'quiet'}
@@ -5237,10 +5366,20 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   onClick={openUsageModal}>
                   {metadata.usage?.cost && metadata.usage.cost.amount > 0 ? `${metadata.usage.cost.amount.toFixed(4)} ${metadata.usage.cost.currency}` : 'Usage'}
                 </button>}
+                {showComposerBar && !isNarrowMobile && gitBranch && <button key="branch" size="sm" variant="quiet" icon="branch"
+                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
+                  title={`${options.cwd} (${gitBranch}) · Click to inspect /changes`}
+                  onClick={() => openPanel({ kind: 'changes' })}>
+                  {gitBranch}
+                </button>}
                 {busy ? <>
                   {hasDraftContent && <button size="sm" variant="default" icon="plus"
                     disabled={(!canQueue) && 'Wait until ready'}
                     onClick={send}>Queue</button>}
+                  {hasDraftContent && <button size="sm" variant="quiet" icon="compass"
+                    disabled={(!canQueue) && 'Wait until ready'}
+                    title="Cancel current turn and send this immediately"
+                    onClick={steerActiveTurn}>Steer</button>}
                   <button size="sm" variant="danger" icon="stop" keys={['esc']}
                     disabled={cancelling && 'Cancellation requested'}
                     onClick={stop}>{cancelling ? 'Stopping...' : 'Stop'}</button>
@@ -5327,25 +5466,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 if (agent && !permission) openPanel({ kind: 'permissions' });
                 else showToast('Cannot open Permissions', configLockReason() ?? 'Wait until connected');
               }} />}
-            <seg key="sessions" priority={4} icon="history"
-              tone={(!agent || disconnected || !!permission || busy || changingConfig || !!sessionOperation) ? 'muted' : undefined}
-              text={sid ? sessionTitle(sid) : 'Sessions'}
-              hovercard={cachedHoverKv(
-                'seg-sessions',
-                `${sid}|${sid ? sessionTitle(sid) : ''}`,
-                () => [
-                  { k: 'Conversation', v: sid ? sessionTitle(sid) : 'No active session' },
-                  ...(sid ? [{ k: 'Session ID', v: sid }] : []),
-                  { k: 'Shortcut', v: 'Click or type /sessions' },
-                ],
-              )}
-              onClick={() => {
-                if (agent && !disconnected && !permission && !busy && !changingConfig && !sessionOperation) {
-                  openPanel({ kind: 'sessions' });
-                } else {
-                  showToast('Cannot open Sessions', configLockReason() ?? 'Wait until connected');
-                }
-              }} />
             <seg key="branch" priority={2} icon="branch"
               text={gitBranch ? `${workspaceName} · ${gitBranch}` : workspaceName}
               title={options.cwd} />

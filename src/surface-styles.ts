@@ -3,7 +3,50 @@
  * Uses Tern theme CSS variables exclusively (no hardcoded colors or second style system).
  */
 
+const SHAPE_CSS = `
+.sf-main, .sf-dock {
+  --r-chip: 999px;
+  --r-ctl: 12px;
+  --r-card: 18px;
+  --r-panel: 24px;
+  --sf-inner-gap: 10px;
+  --sf-block-gap: 18px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'],
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] > .sf-sheet,
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-sheet {
+  border-radius: 28px !important;
+  padding: 12px 14px 10px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-editor,
+.sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-input {
+  border-radius: 20px !important;
+  padding: 8px 12px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-button {
+  border-radius: 999px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-meter {
+  border-radius: 999px;
+}
+.sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] {
+  column-gap: 12px;
+  row-gap: 8px;
+  padding-top: 6px;
+}
+.sf-row[data-role='agy.dock.status'] {
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.sf-scroll[data-role='agy.conversation'] .sf-message > .sf-msg-body {
+  border-radius: 18px;
+}
+`;
+
 export const COMPOSER_LAYOUT_CSS = [
+  ...SHAPE_CSS.split('\n'),
   ".sf-scroll[data-role='agy.conversation'] > .sf-scroll-view {",
   '  box-sizing: border-box;',
   '  padding: 12px max(20px, calc((100% - 94ch) / 2)) 16px;',
@@ -67,7 +110,7 @@ export const COMPOSER_LAYOUT_CSS = [
   '}',
   ".sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'],",
   ".sf-col[data-role='agy.dock.center'] .sf-col[data-role^='omp.editor.'] {",
-  '  margin: 0 0 2px;',
+  '  margin: 0;',
   '}',
   ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] {",
   '  flex-wrap: wrap;',
@@ -90,21 +133,20 @@ export const COMPOSER_LAYOUT_CSS = [
   '  gap: 4px;',
   '  min-width: 0;',
   '  max-width: 100%;',
+  ".sf-button[data-role='agy.chip.model'] {",
+  '  color: var(--accent);',
+  '  background: color-mix(in srgb, var(--accent) 12%, transparent);',
+  '  border-color: color-mix(in srgb, var(--accent) 35%, transparent);',
+  '}',
+  ".sf-button[data-role='agy.chip.effort'] {",
+  '  color: var(--warn);',
+  '}',
+  ".sf-button[data-role='agy.chip.cwd'] {",
+  '  color: var(--t2);',
   '}',
   ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-button,",
   ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-meter {",
   '  flex-shrink: 0;',
-  '}',
-  ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='agy.composer.context'] {",
-  '  flex-wrap: wrap;',
-  '  row-gap: 2px;',
-  '  column-gap: 8px;',
-  '  max-width: 100%;',
-  '  overflow: hidden;',
-  '}',
-  ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='agy.composer.context'] .sf-button {",
-  '  min-width: 0;',
-  '  max-width: 100%;',
   '}',
   ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] > .sf-place,",
   ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] > .sf-caption {",
@@ -199,6 +241,17 @@ export const COMPOSER_LAYOUT_CSS = [
   '    max-width: 100% !important;',
   '    padding-left: 4px;',
   '    padding-right: 4px;',
+  '    padding-left: 8px;',
+  '    padding-right: 8px;',
+  '    padding-bottom: 4px;',
+  '  }',
+  "  [data-chat-part='welcome'] {",
+  '    padding: 28px 12px 16px;',
+  '    align-items: center;',
+  '    text-align: center;',
+  '  }',
+  "  [data-chat-part='welcome'] .sf-suggestions {",
+  '    justify-content: center;',
   '  }',
   "  .sf-scroll[data-role='agy.conversation'] .sf-message > .sf-msg-body {",
   '    min-width: 0;',
@@ -235,7 +288,8 @@ export const COMPOSER_LAYOUT_CSS = [
   '    flex-direction: column;',
   '    align-items: stretch;',
   '    row-gap: 6px;',
-  '    column-gap: 6px;',
+  '    column-gap: 4px;',
+  '    padding-top: 4px;',
   '  }',
   "  .sf-col[data-role='agy.dock.center'] .sf-row[data-role='agy.composer.bar.left'] {",
   '    flex: 0 0 auto;',

@@ -125,6 +125,7 @@ export interface AgentOptions {
   agentName?: string;
   appendSystemPrompt?: string;
   logFile?: string;
+  skipPermissions?: boolean;
   startupTimeoutMs?: number;
   sessionRequestTimeoutMs?: number;
   listSessionsTimeoutMs?: number;

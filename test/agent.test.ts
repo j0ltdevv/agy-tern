@@ -893,6 +893,37 @@ describe('official ACP subprocess boundary', () => {
     ])).rejects.toThrow('does not advertise embedded context support');
   });
 
+  test('passes --dangerously-skip-permissions only when skipPermissions is set', async () => {
+    const cwd = await workspace();
+    const plain = observer();
+    const plainSession = await connectAgent({ cwd, executable: fixture }, plain.events);
+    sessions.push(plainSession);
+    await plainSession.prompt('inspect');
+    expect(JSON.parse(await nextText(plain)).argv).toEqual(['acp', '--sandbox']);
+
+    const yolo = observer();
+    const yoloSession = await connectAgent({ cwd, executable: fixture, skipPermissions: true }, yolo.events);
+    sessions.push(yoloSession);
+    await yoloSession.prompt('inspect');
+    expect(JSON.parse(await nextText(yolo)).argv).toEqual(['acp', '--sandbox', '--dangerously-skip-permissions']);
+  });
+
+  test('forks the active session through ACP session/fork when advertised', async () => {
+    const session = await open(observer(), 'fork-models');
+    expect(session.capabilities.forkSession).toBe(true);
+    const original = session.sessionId;
+    const forkedId = await session.forkSession!(original);
+    expect(forkedId.startsWith('forked-session-')).toBe(true);
+    expect(session.sessionId).toBe(forkedId);
+    expect(forkedId).not.toBe(original);
+  });
+
+  test('refuses to fork when the agent does not advertise session/fork', async () => {
+    const session = await open(observer(), 'unsupported-sessions');
+    expect(session.capabilities.forkSession).toBe(false);
+    await expect(session.forkSession!('fixture-session')).rejects.toThrow('does not support forking sessions');
+  });
+
   test('supports resumeSession, closeSession, embeddedContext blocks, --add-dir, --agent, and current_mode_update', async () => {
     const cwd = await workspace();
     const extraDir = await mkdtemp(join(tmpdir(), 'agy-tern-extradir-'));

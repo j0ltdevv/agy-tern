@@ -42,6 +42,7 @@ describe('CLI argument parser', () => {
       doctorJson: false,
       cwd: root,
       additionalDirectories: [extra1, extra2],
+      safe: false,
       agy: undefined,
       agentName: 'reviewer',
       model: 'gemini-4-argon',
@@ -110,6 +111,12 @@ describe('CLI argument parser', () => {
     expect(() => parseCliArgs(['--max-fps', '61'], root)).toThrow('--max-fps');
     expect(() => parseCliArgs(['--max-fps', 'fast'], root)).toThrow('--max-fps');
     expect(() => parseCliArgs(['--motion', 'hyper'], root)).toThrow('--motion');
+  });
+
+  test('auto-approves by default and only --safe asks for permission', async () => {
+    const root = await makeTempDir();
+    expect(parseCliArgs([], root).safe).toBe(false);
+    expect(parseCliArgs(['--safe'], root).safe).toBe(true);
   });
 
   test('parses update subcommand and -V/--version flags', async () => {

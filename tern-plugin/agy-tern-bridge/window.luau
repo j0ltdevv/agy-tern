@@ -505,6 +505,74 @@ tern.command({
 	end,
 })
 
+local function focused_cwd(cx)
+	local focused_id = nil
+	pcall(function()
+		focused_id = cx.session:focused()
+	end)
+	if focused_id == nil then
+		return nil
+	end
+	local ok_pane, pane = pcall(function()
+		return cx.session:pane(focused_id)
+	end)
+	if ok_pane and type(pane) == "table" and type(pane.cwd) == "string" and pane.cwd ~= "" then
+		return pane.cwd
+	end
+	return nil
+end
+
+local function launch_agy_tern(cx, subcmd, extra_arg)
+	local args = { "tern" }
+	for _, part in subcmd do
+		table.insert(args, part)
+	end
+	local dir = focused_cwd(cx)
+	if dir then
+		table.insert(args, "--cwd")
+		table.insert(args, dir)
+	end
+	table.insert(args, "--")
+	table.insert(args, "agy-tern")
+	if extra_arg then
+		table.insert(args, extra_arg)
+	end
+	tern.process.run(args, { timeout_ms = 5000 }, function(res, run_cx)
+		if res.status ~= 0 then
+			pcall(function()
+				run_cx:toast("error", "Failed to launch agy-tern")
+			end)
+		end
+	end)
+end
+
+tern.command({
+	id = "new-chat",
+	title = "New Antigravity chat (agy-tern)",
+	icon = "tern",
+	run = function(cx)
+		launch_agy_tern(cx, { "new", "tab" }, nil)
+	end,
+})
+
+tern.command({
+	id = "new-chat-split",
+	title = "Open Antigravity chat in split (agy-tern)",
+	icon = "tern",
+	run = function(cx)
+		launch_agy_tern(cx, { "split", "@focused", "right" }, nil)
+	end,
+})
+
+tern.command({
+	id = "resume-chat",
+	title = "Resume last Antigravity chat (agy-tern)",
+	icon = "tern",
+	run = function(cx)
+		launch_agy_tern(cx, { "new", "tab" }, "-c")
+	end,
+})
+
 tern.on("window_start", function(cx)
 	refresh_deck(cx)
 end)

@@ -7,6 +7,11 @@ window = "window.luau"
 host = "host.luau"
 
 [[blocks]]
+id = "agy-tern"
+title = "Antigravity (agy-tern)"
+icon = "tern"
+
+[[blocks]]
 id = "mission-control"
 title = "Antigravity Mission Control"
 icon = "tern"
@@ -18,6 +23,10 @@ match = [
   "agy usage *",
   "agy conversations list",
   "agy conversations list *",
+  "agy conversations compact",
+  "agy conversations compact *",
+  "agy conversations clean",
+  "agy conversations clean *",
   "agy mcp list",
   "agy mcp list *",
   "agy plugin list",
