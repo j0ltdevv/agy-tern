@@ -2,6 +2,14 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [3.3.2] - 2026-12-06
+
+### Changed (cleanup)
+- Composer: no Usage button, no model avatar, and no token rate on narrow screens.
+- Chat mode: our status bar, session tabs and key legend are gone; Tern already provides them.
+- FleetTray on narrow screens keeps stop/kill but hides peek, tape and steer.
+- `/settings` is one flat page; `/mic` is no longer in the command menu.
+
 ## [3.3.1] - 2026-12-06
 
 ### Fixed
