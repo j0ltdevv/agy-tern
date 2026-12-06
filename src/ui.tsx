@@ -4959,8 +4959,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     if (hasDraftActivity || visibleEntries.length > 0 || busy || Boolean(permission)) {
       composerDockedSessions.add(dockSessionKey);
     }
-    const centerComposer = !useNativeChat &&
-      visibleEntries.length === 0 &&
+    const centerComposer = visibleEntries.length === 0 &&
       !layout.compactEmpty &&
       rowsNow >= 24 &&
       !busy &&
@@ -4975,21 +4974,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           <button size="sm" variant="quiet" onClick={() => { st.historyVisibleCount = totalEntries; render(); }}>Show all ({totalEntries})</button>
         </row>
       </row>}
-      {visibleEntries.length ? renderTranscriptNodes() :
-        <WelcomeEmptyState
-          useNativeChat={useNativeChat}
-          compactEmpty={layout.compactEmpty}
-          workspaceName={workspaceName}
-          agent={agent}
-          disconnected={disconnected}
-          permission={permission}
-          connectionLabel={startupStageLabel(connectionStage)}
-          hudAgeMs={hudAgeMs}
-          antigravityLogoBlob={antigravityLogoBlob}
-          rowsNow={rowsNow}
-          onReconnect={reconnectAgent}
-          onOpenAccount={() => openPanel({ kind: 'account' })}
-        />}
+      {visibleEntries.length ? renderTranscriptNodes() : null}
     </>;
     const activeSubagentCount = countActiveSubagents(conv.entries);
     const colsNow = viewportCols();
@@ -5140,6 +5125,24 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             onStop={stop}
             onKillProcess={proc => killTaskProcess(proc, false)}
           />
+          {visibleEntries.length === 0 && <col key="dock-welcome" role="agy.dock.welcome" align="center" gap="xs">
+            {visibleEntries.length === 0
+              ? <WelcomeEmptyState
+                useNativeChat={useNativeChat}
+                compactEmpty={layout.compactEmpty}
+                workspaceName={workspaceName}
+                agent={agent}
+                disconnected={disconnected}
+                permission={permission}
+                connectionLabel={startupStageLabel(connectionStage)}
+                hudAgeMs={hudAgeMs}
+                antigravityLogoBlob={antigravityLogoBlob}
+                rowsNow={rowsNow}
+                onReconnect={reconnectAgent}
+                onOpenAccount={() => openPanel({ kind: 'account' })}
+              />
+              : <spacer size="xs" />}
+          </col>}
           <col key="composer" role="omp.editor" {...({ composerPart: 'composer', foldUnfocused: !isNarrowMobile } as Record<string, unknown>)} tone={busy ? 'pending' : undefined} gap="xs">
             {hasAttachments && <row key="attachments" role="omp.composer.chips" gap="xs" wrap>
               {st.pinnedFiles.map(file => <attachment key={`pin:${file}`} variant="chip" ext="PIN"

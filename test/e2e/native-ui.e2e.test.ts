@@ -42,7 +42,7 @@ describe('agy-tern native Tern E2E smoke', () => {
     harness.assertWireInvariants();
 
     // Verify Antigravity logo PNG blob renders on welcome screen and carries through to assistant message avatars.
-    const brandAvatar = harness.findById('main.conversation.empty-wrap.agy-brand');
+    const brandAvatar = harness.findByKind('avatar', 'dock').find(node => node.p['role'] === 'agy.brand.avatar');
     expect(brandAvatar?.k).toBe('avatar');
     expect(harness.findById('main.conversation')?.p['role']).toBe('agy.conversation');
     const brandBlob = String(brandAvatar?.p['blob'] ?? '');

@@ -823,15 +823,11 @@ describe('panel renderers & transcript view helpers', () => {
       onOpenAccount: () => {},
     }));
     expect(connectingJson).toContain('"role":"agy.welcome.connecting"');
-    expect(connectingJson).toContain('"role":"agy.welcome.burst"');
-    expect(connectingJson).toContain('"role":"agy.welcome.sky"');
-    expect(connectingJson).toContain('"role":"agy.welcome.flux"');
     expect(connectingJson).toContain('"role":"agy.brand.avatar"');
     expect(connectingJson).toContain('"role":"agy.welcome.title"');
     expect(connectingJson).toContain('"role":"agy.welcome.progress"');
     expect(connectingJson).toContain('"style":"starburst"');
     expect(connectingJson).toContain('"mode":"kitt"');
-    expect(connectingJson).toContain('"k":"spacer"');
 
     const disconnectedJson = JSON.stringify(WelcomeEmptyState({
       useNativeChat: false,

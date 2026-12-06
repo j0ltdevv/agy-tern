@@ -26,42 +26,32 @@ export interface WelcomeEmptyStateProps {
 
 export function WelcomeEmptyState(props: WelcomeEmptyStateProps): JSX.Element {
   const connecting = !props.agent && !props.disconnected;
-  const showIntroStage = props.rowsNow >= 14;
+
   const heroTitle = props.agent
     ? 'Antigravity'
     : props.disconnected
       ? 'Antigravity unavailable'
       : 'Antigravity';
+  const hint = props.agent
+    ? 'Type / for commands or @ to attach files'
+    : props.disconnected
+      ? 'Reconnect or open /account to sign in.'
+      : props.connectionLabel;
   return <col key="empty-wrap"
     role={connecting ? 'agy.welcome.connecting' : 'agy.welcome'}
     {...(props.useNativeChat ? ({ chatPart: 'welcome' } as Record<string, unknown>) : {})}
-    gap={props.compactEmpty ? 'sm' : 'md'} align="center">
-    {showIntroStage && <row key="intro-burst" role="agy.welcome.burst" aria="Antigravity startup wave">
-      <spacer size="lg" />
-    </row>}
-    {showIntroStage && <row key="intro-sky" role="agy.welcome.sky" align="center" justify="center" aria="Antigravity startup horizon">
-      <spacer size="lg" />
-    </row>}
-    {showIntroStage && props.antigravityLogoBlob && <avatar key="agy-brand" role="agy.brand.avatar" variant="square" size="lg"
+    gap="xs" align="center">
+    {props.antigravityLogoBlob && <avatar key="agy-brand" role="agy.brand.avatar" variant="square" size="md"
       blob={props.antigravityLogoBlob} text="AG" seed="antigravity" title="Antigravity (agy acp)" />}
-    {showIntroStage && <row key="intro-flux" role="agy.welcome.flux" align="center" justify="center" aria="Antigravity status filament">
-      <spacer size="xs" />
-    </row>}
-    {showIntroStage && <text key="intro-title" role="agy.welcome.title">
+    <text key="intro-title" role="agy.welcome.title">
       <span s="strong">{heroTitle}</span>
-    </text>}
+    </text>
     {connecting && <row key="startup-progress" role="agy.welcome.progress" gap="sm" align="center">
       <spinner style="starburst" />
       <shimmer mode="kitt" text={props.connectionLabel} />
       <elapsed age={props.hudAgeMs} />
     </row>}
-    <empty icon={showIntroStage ? (props.antigravityLogoBlob ? undefined : 'tern') : undefined}
-      title={props.agent ? 'Ask Antigravity about this project' : props.disconnected ? 'Connection closed' : 'Preparing workspace session'}
-      text={props.agent
-        ? 'Type / for commands or @ to attach files, directories, and images.'
-        : props.disconnected
-          ? 'Reconnect or open /account to sign in.'
-          : props.connectionLabel} />
+    {!connecting && <text key="hint"><span s="muted">{hint}</span></text>}
     {props.disconnected && (props.onReconnect || props.onOpenAccount) && <row key="reconnect-actions" gap="sm" align="center">
       {props.onReconnect && <button size="sm" variant="primary" icon="repeat" onClick={props.onReconnect}>Reconnect</button>}
       {props.onOpenAccount && <button size="sm" variant="quiet" icon="user" onClick={props.onOpenAccount}>Account</button>}
