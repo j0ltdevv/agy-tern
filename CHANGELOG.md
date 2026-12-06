@@ -2,6 +2,11 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [3.3.1] - 2026-12-06
+
+### Fixed
+- The empty state now sits directly above the composer instead of floating in the middle of the transcript, with a compact logo/title/hint and no intro spacers or folder icon.
+
 ## [3.3.0] - 2026-12-06
 
 ### Changed
