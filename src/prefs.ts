@@ -47,7 +47,7 @@ export const DEFAULT_PREFS: Readonly<UserPrefs> = Object.freeze({
   showSessionTabs: false,
   ctrlASelectsAll: false,
   surfaceFont: 'sans',
-  surfaceMode: 'screen',
+  surfaceMode: 'native-chat',
   panelLayout: 'modal',
   followEditsInSplit: false,
   composerLines: 4,
@@ -74,7 +74,7 @@ export function normalizePrefs(raw: unknown): UserPrefs {
   const showSessionTabs = typeof raw.showSessionTabs === 'boolean' ? raw.showSessionTabs : DEFAULT_PREFS.showSessionTabs;
   const ctrlASelectsAll = typeof raw.ctrlASelectsAll === 'boolean' ? raw.ctrlASelectsAll : DEFAULT_PREFS.ctrlASelectsAll;
   const surfaceFont: SurfaceFontPref = raw.surfaceFont === 'mono' ? 'mono' : 'sans';
-  const surfaceMode: SurfaceModePref = raw.surfaceMode === 'native-chat' ? 'native-chat' : 'screen';
+  const surfaceMode: SurfaceModePref = raw.surfaceMode === 'screen' ? 'screen' : raw.surfaceMode === 'native-chat' ? 'native-chat' : DEFAULT_PREFS.surfaceMode;
   const panelLayout: PanelLayoutPref = raw.panelLayout === 'sheet' ? 'sheet' : 'modal';
   const followEditsInSplit = typeof raw.followEditsInSplit === 'boolean' ? raw.followEditsInSplit : DEFAULT_PREFS.followEditsInSplit;
   const composerLines: ComposerLines = raw.composerLines === 4 || raw.composerLines === 10 ? raw.composerLines : 6;

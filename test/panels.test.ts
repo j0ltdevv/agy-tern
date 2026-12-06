@@ -819,10 +819,6 @@ describe('panel renderers & transcript view helpers', () => {
       hudAgeMs: 1_200,
       antigravityLogoBlob: 'blob-logo',
       rowsNow: 40,
-      onOpenSettings: () => {},
-      onOpenSessions: () => {},
-      onOpenChanges: () => {},
-      onSubmitExplain: () => {},
       onReconnect: () => {},
       onOpenAccount: () => {},
     }));
@@ -848,10 +844,6 @@ describe('panel renderers & transcript view helpers', () => {
       hudAgeMs: 0,
       antigravityLogoBlob: 'blob-logo',
       rowsNow: 40,
-      onOpenSettings: () => {},
-      onOpenSessions: () => {},
-      onOpenChanges: () => {},
-      onSubmitExplain: () => {},
       onReconnect: () => {},
       onOpenAccount: () => {},
     }));

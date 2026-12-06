@@ -4987,11 +4987,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           hudAgeMs={hudAgeMs}
           antigravityLogoBlob={antigravityLogoBlob}
           rowsNow={rowsNow}
-          hideSuggestions={centerComposer}
-          onOpenSettings={() => openPanel({ kind: 'settings' })}
-          onOpenSessions={() => openPanel({ kind: 'sessions' })}
-          onOpenChanges={() => openPanel({ kind: 'changes' })}
-          onSubmitExplain={() => submitPrompt('Summarize this project structure.')}
           onReconnect={reconnectAgent}
           onOpenAccount={() => openPanel({ kind: 'account' })}
         />}
@@ -5264,7 +5259,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   <avatar variant="circle" size="xs"
                     icon={modelProviderIcon(`${currentModel.currentValue} ${configLabel(currentModel)}`)}
                     text={configLabel(currentModel)} />
-                  <button role="agy.chip.model" size="sm" variant="quiet"
+                  <button role="agy.chip.model" size="sm" variant="quiet" {...({ composerPart: 'model' } as Record<string, unknown>)}
                     disabled={(!agent || disconnected || !!permission) && 'Wait until connected'}
                     title="Change model (/model)"
                     onClick={() => openPanel({ kind: 'config', id: currentModel.id })}>

@@ -29,7 +29,7 @@ describe('agy-tern native Tern E2E smoke', () => {
       isolatedEnv: iso,
       cols: 120,
       rows: 40,
-      args: ['--max-fps', '40'],
+      args: ['--max-fps', '40', '--screen'],
       env: {
         AGY_E2E_STREAM_DELAY_MS: '60',
         AGY_E2E_THOUGHT_CHUNKS: '2',
