@@ -374,6 +374,10 @@ function renderPrefsPanel(ctx: PanelRenderContext): JSX.Element {
     agySettings: ctx.agySettings,
   });
   const focusedRow = resolvePrefsFocusRow(viewData.sections, activePage, ctx.prefsFocus, ctx.panelDraft.text);
+  const compactSections = viewData.sections.map(section => ({ ...section, page: 'appearance' as const }));
+  const compactPages = [viewData.pages.find(page => page.id === 'appearance') ?? {
+    id: 'appearance' as const, label: 'Settings', icon: 'settings',
+  }];
 
   const handlePageEvent = (candidate: unknown): boolean => {
     if (typeof candidate === 'string' && isPrefsPageId(candidate)) {
@@ -397,11 +401,12 @@ function renderPrefsPanel(ctx: PanelRenderContext): JSX.Element {
     }
   };
 
-  return <prefs key="prefs" title="agy-tern settings" page={activePage}
-    lead={viewData.leadByPage[activePage]} query={ctx.panelDraft.text} cursor={ctx.panelDraft.cursor} onEdit={ctx.onEditPanelDraft}
+  return <prefs key="prefs" title="agy-tern settings" page="appearance"
+    lead="All settings on one page"
+    query={ctx.panelDraft.text} cursor={ctx.panelDraft.cursor} onEdit={ctx.onEditPanelDraft}
     focus={focusedRow}
-    pages={viewData.pages}
-    sections={viewData.sections}
+    pages={compactPages}
+    sections={compactSections}
     onSelect={event => {
       if (isPrefsPageId(event.item)) ctx.onSetPrefsPage(event.item);
     }}

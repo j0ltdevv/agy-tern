@@ -1,6 +1,6 @@
 import type { AvailableCommand, SessionConfigOption, SessionConfigSelectOption } from '@agentclientprotocol/sdk';
 
-export type LocalCommand = 'help' | 'keys' | 'update' | 'model' | 'effort' | 'thinking' | 'mode' | 'settings' | 'statusline' | 'usage' | 'context' | 'credits' | 'changelog' | 'permissions' | 'sessions' | 'fork' | 'turns' | 'queue' | 'new' | 'rename' | 'title' | 'account' | 'switch-account' | 'login' | 'logout' | 'changes' | 'commits' | 'tasks' | 'paste-image' | 'copy' | 'find' | 'codesearch' | 'export' | 'expand' | 'collapse' | 'mcp' | 'plugins' | 'skills' | 'hooks' | 'artifact' | 'templates' | 'agents' | 'add-dir' | 'open' | 'btw' | 'remote-control' | 'follow' | 'profile' | 'doc' | 'worktree' | 'rewind' | 'pin-file' | 'mic' | 'agy' | 'exit';
+export type LocalCommand = 'help' | 'keys' | 'update' | 'model' | 'effort' | 'thinking' | 'mode' | 'settings' | 'statusline' | 'usage' | 'context' | 'credits' | 'changelog' | 'permissions' | 'sessions' | 'fork' | 'turns' | 'queue' | 'new' | 'rename' | 'title' | 'account' | 'switch-account' | 'login' | 'logout' | 'changes' | 'commits' | 'tasks' | 'paste-image' | 'copy' | 'find' | 'codesearch' | 'export' | 'expand' | 'collapse' | 'mcp' | 'plugins' | 'skills' | 'hooks' | 'artifact' | 'templates' | 'agents' | 'add-dir' | 'open' | 'btw' | 'remote-control' | 'follow' | 'profile' | 'doc' | 'worktree' | 'rewind' | 'pin-file' | 'agy' | 'exit';
 export type CommandCategory = 'frontend' | 'workflow' | 'skill';
 
 const CORE_WORKFLOWS = new Set([
@@ -54,7 +54,6 @@ const LOCAL: readonly Command[] = [
   { name: 'worktree', local: 'worktree', description: 'Manage isolated git worktrees and launch parallel agy-tern panes per branch', hint: '[new <branch>|remove <path>]' },
   { name: 'rewind', local: 'rewind', description: 'Inspect per-turn git checkpoints and roll back tracked workspace changes safely' },
   { name: 'pin-file', local: 'pin-file', description: 'Pin or unpin a sticky workspace file that stays attached across turns', hint: '[path|clear]' },
-  { name: 'mic', local: 'mic', description: 'Start, stop, or inspect official agy mic-serve loopback microphone daemon', hint: 'start|stop|status' },
   { name: 'agy', local: 'agy', description: 'Hand off temporarily to official agy CLI (for /plugin sign-in or /permissions rules) and return' },
   { name: 'settings', local: 'settings', description: 'Change model, reasoning, appearance, and session options' },
   { name: 'statusline', local: 'statusline', description: 'Configure status bar, legend, and composer dock layout' },
@@ -122,8 +121,6 @@ const ALIASES: Readonly<Record<string, string>> = {
   undo: 'rewind',
   pin: 'pin-file',
   unpin: 'pin-file',
-  voice: 'mic',
-  record: 'mic',
 };
 const ALIAS_PATTERN = new RegExp(`^\\/(${Object.keys(ALIASES).join('|')})(?=\\s|$)`);
 

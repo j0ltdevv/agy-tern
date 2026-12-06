@@ -148,7 +148,7 @@ describe('agy-tern native Tern E2E smoke', () => {
 
     // Click navigation & ACP config updates via Tern wire events (`change` with `value` / `on`).
     harness.sendChange('layer.prefs', { value: 'session' });
-    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'session', 4_000);
+    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'appearance', 4_000);
 
     // Changing Thinking level & boolean ACP switch via `<prefs>` onChange updates ACP config cleanly.
     harness.sendChange('layer.prefs', { item: 'cfg-thought_level', value: 'low' });
@@ -175,7 +175,7 @@ describe('agy-tern native Tern E2E smoke', () => {
     );
 
     harness.sendAction('layer.prefs', 'page', { value: 'permissions' });
-    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'permissions', 4_000);
+    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'appearance', 4_000);
     harness.sendChange('layer.prefs', { item: 'showTimestamps', on: false });
     await harness.waitForNode(
       node => node.k === 'prefs' && /"id":"showTimestamps"[^}]*"on":false/.test(JSON.stringify(node.p)),
@@ -184,9 +184,9 @@ describe('agy-tern native Tern E2E smoke', () => {
 
     // Trigger View details on permissions page -> Esc returns back to /settings instead of closing modal.
     harness.sendAction('layer.prefs', 'open-permissions');
-    await harness.waitForText('Permissions & Sandbox', 'layer', 4_000);
+    await harness.waitForText('Change session mode', 'layer', 4_000);
     harness.sendKey('esc');
-    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'permissions', 4_000);
+    await harness.waitForNode(node => node.k === 'prefs' && node.p['page'] === 'appearance', 4_000);
     harness.assertWireInvariants();
 
     harness.sendKey('esc');

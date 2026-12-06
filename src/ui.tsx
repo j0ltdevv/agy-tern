@@ -3527,11 +3527,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           togglePinFile(target);
           return;
         }
-        case 'mic': {
-          closePanel();
-          toggleMicServe(args);
-          return;
-        }
         case 'agy': handoffToOfficialAgy('Opened official agy CLI via /agy'); return;
         case 'effort': {
           const option = thinkingOption(metadata.configOptions);
@@ -4983,14 +4978,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
     const canSendExternal = Boolean(agent && !disconnected && !authBusy && !permissions.length && !changingConfig && !sessionOperation);
     const view: Renderable = {
       main: <col>
-        {userPrefs.showSessionTabs && openSessionTabs.length > 1 && rowsNow >= 12 && <SessionTabsBar
-          openSessionTabs={openSessionTabs}
-          activeSessionId={sid}
-          sessionTitle={sessionTitle}
-          canCreateNew={!(busy || !!permission || !!sessionOperation || !agent || disconnected)}
-          onSwitchTab={switchSessionTab}
-          onNewConversation={newConversation}
-        />}
         {useNativeChat
           ? <col key="conversation" role="agy.conversation" gap="md" aria="Conversation">{transcriptBody}</col>
           : <scroll key="conversation" role="agy.conversation" bar="always" stick={visibleEntries.length ? 'end' : undefined}
@@ -5117,6 +5104,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             cwd={options.cwd}
             now={renderNow}
             busy={busy}
+            compact={isNarrowMobile}
             peekRef={trayPeekRef}
             showTape={showTape}
             onTogglePeek={ref => { trayPeekRef = trayPeekRef === ref ? null : ref; render(); }}
@@ -5259,7 +5247,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="md" wrap>
               <row role="agy.composer.bar.left" gap="xs" align="center" wrap>
                 {showComposerBar && currentModel && <row gap="xs" align="center">
-                  <avatar variant="circle" size="xs"
+                  <avatar role="agy.chip.model.avatar" variant="circle" size="xs"
                     icon={modelProviderIcon(`${currentModel.currentValue} ${configLabel(currentModel)}`)}
                     text={configLabel(currentModel)} />
                   <button role="agy.chip.model" size="sm" variant="quiet" {...({ composerPart: 'model' } as Record<string, unknown>)}
@@ -5315,7 +5303,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   )}
                   onClick={openUsageModal} />}
                 {showComposerBar && displayTokPerSec !== undefined && (
-                  <rate key="tok-rate" value={displayTokPerSec} unit="tok/s" />
+                  <rate key="tok-rate" value={displayTokPerSec} unit="tok/s" hidden={isNarrowMobile} />
                 )}
                 {showComposerBar && contextUsage && isNarrowMobile && <button key="context-compact" size="sm" variant="quiet"
                   title={`Context ${contextUsage.percent}% · Click for /usage`}
@@ -5331,23 +5319,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                     Compact
                   </button>
                 )}
-                {showComposerBar && <button key="usage" role={contextUsage ? 'agy.composer.usage.redundant' : 'agy.composer.usage'}
-                  size="sm" variant="quiet" icon={contextUsage ? undefined : 'context'}
-                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                  title="Check quota & usage (/usage)"
-                  hovercard={cachedHoverKv(
-                    'bar-usage-btn',
-                    `${metadata.usage?.used ?? ''}|${metadata.usage?.size ?? ''}|${metadata.usage?.cost?.amount ?? ''}|${metadata.usage?.cost?.currency ?? ''}|${metadata.tier?.name ?? ''}`,
-                    () => [
-                      ...(metadata.tier ? [{ k: 'Subscription tier', v: metadata.tier.name }] : []),
-                      ...(contextUsage ? [{ k: 'Context used', v: `${metadata.usage?.used.toLocaleString()} / ${metadata.usage?.size.toLocaleString()} tokens` }] : []),
-                      ...(metadata.usage?.cost ? [{ k: 'Session cost', v: `${metadata.usage.cost.amount} ${metadata.usage.cost.currency}` }] : []),
-                      { k: 'Action', v: 'Click to inspect /usage quota' },
-                    ],
-                  )}
-                  onClick={openUsageModal}>
-                  {metadata.usage?.cost && metadata.usage.cost.amount > 0 ? `${metadata.usage.cost.amount.toFixed(4)} ${metadata.usage.cost.currency}` : 'Usage'}
-                </button>}
                 {busy ? <>
                   {hasDraftContent && <button size="sm" variant="default" icon="plus"
                     disabled={(!canQueue) && 'Wait until ready'}
@@ -5368,7 +5339,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           <col key="dock-lift" role={centerComposer ? 'agy.dock.lift' : 'agy.dock.floor'} align="center" gap="sm">
             <spacer size="xs" />
           </col>
-          <status key="bar" role="agy.dock.status" transparent>
+          <status key="bar" role={useNativeChat ? 'agy.dock.status.chat' : 'agy.dock.status'} hidden={useNativeChat} transparent>
             <seg key="state" priority={10}
               tone={busy || authBusy || agentConnecting || !!sessionOperation ? 'accent' : disconnected || phase.includes('failed') ? 'error' : agent ? 'success' : 'muted'}
               text={authBusy ? 'Signing in' : sessionOperation ?? phase}
@@ -5490,18 +5461,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
               title="Quit agy-tern and return to terminal (Ctrl+C)"
               onClick={() => quit(true)} />
           </status>
-          {layout.showKeyLegend && <text key="keys" role="agy.dock.keys" wrap="word">
-            <span s="key">Enter</span><span s="muted"> send  </span>
-            <span s="key">/</span><span s="muted"> commands  </span>
-            <span s="key">@</span><span s="muted"> files/dirs  </span>
-            <span s="key">Shift+Enter</span><span s="muted"> newline  </span>
-            <span s="key">Esc</span><span s="muted"> stop  </span>
-            <span s="key">PgUp/PgDn</span><span s="muted"> scroll  </span>
-            {permission && <><span s="key">Tab/Shift+Tab</span><span s="muted"> choice  </span>
-              <span s="key">Ctrl+Y</span><span s="muted"> allow  </span>
-              <span s="key">Ctrl+N</span><span s="muted"> deny  </span></>}
-            <span s="key">Ctrl+C</span><span s="muted"> quit</span>
-          </text>}
         </col>
       </col>,
       layer: <col>

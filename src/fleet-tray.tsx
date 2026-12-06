@@ -17,6 +17,7 @@ export interface FleetTrayProps {
   readonly busy: boolean;
   readonly peekRef: string | null;
   readonly showTape: boolean;
+  readonly compact?: boolean;
   readonly onTogglePeek: (ref: string) => void;
   readonly onToggleTape: () => void;
   readonly onSteer: () => void;
@@ -116,10 +117,10 @@ export function FleetTray(props: FleetTrayProps): JSX.Element | null {
           </row>
           <text role="omp.tray.doing"><span s="muted">{item.doing}</span></text>
           <row role="omp.tray.acts" gap="xs" align="center">
-            <button size="sm" variant="quiet" onClick={() => props.onTogglePeek(item.ref)}>
+            {!props.compact && <button size="sm" variant="quiet" onClick={() => props.onTogglePeek(item.ref)}>
               {props.peekRef === item.ref ? 'Hide' : 'Peek'}
-            </button>
-            {item.kind === 'agent' && item.status === 'running' && props.busy && (
+            </button>}
+            {!props.compact && item.kind === 'agent' && item.status === 'running' && props.busy && (
               <button size="sm" variant="quiet" onClick={props.onSteer}>Steer</button>
             )}
             {item.kind === 'agent' && item.status === 'running' && props.busy && (
@@ -131,14 +132,14 @@ export function FleetTray(props: FleetTrayProps): JSX.Element | null {
           </row>
         </col>
       ))}
-      {recentTools.length > 0 && (
+      {!props.compact && recentTools.length > 0 && (
         <button key="tape-toggle" size="sm" variant="quiet" icon="activity"
           onClick={props.onToggleTape}>
           {props.showTape ? 'Hide tape' : 'Tape'}
         </button>
       )}
     </row>
-    {peekItem && (
+    {!props.compact && peekItem && (
       <col key="peek" role="omp.tray.peek" {...({ ref: peekItem.ref } as Record<string, unknown>)} gap="xs">
         <row role="omp.tray.peek.head" justify="between" align="center" gap="xs">
           <text><span s="strong">{peekItem.name}</span></text>
@@ -153,7 +154,7 @@ export function FleetTray(props: FleetTrayProps): JSX.Element | null {
         </col>
       </col>
     )}
-    {props.showTape && recentTools.length > 0 && (
+    {!props.compact && props.showTape && recentTools.length > 0 && (
       <col key="tape" role="omp.tape" gap="xs">
         <row gap="xs" wrap align="center">
           {recentTools.map(tool => {

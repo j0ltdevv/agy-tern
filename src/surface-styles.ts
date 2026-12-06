@@ -37,6 +37,7 @@ const SHAPE_CSS = `
   padding-top: 4px;
 }
 .sf-row[data-role='agy.dock.status'] {
+  '.sf-status[data-role="agy.dock.status.chat"] { display: none; }',
   border-radius: 999px;
   padding: 2px 10px;
 }
@@ -215,6 +216,12 @@ export const COMPOSER_LAYOUT_CSS = [
   '  text-align: center;',
   '}',
   '@media (max-width: 560px) {',
+  ".sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] .sf-rate {",
+'    display: none;',
+'  }',
+"  .sf-avatar[data-role='agy.chip.model.avatar'] {",
+'    display: none;',
+'  }',
   "  .sf-col[data-role='agy.dock.lift'] {",
   '    display: none !important;',
   '    height: 0 !important;',
