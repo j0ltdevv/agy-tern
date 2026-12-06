@@ -3,7 +3,7 @@ param(
   [switch]$Force,
   [switch]$Uninstall,
   [string]$Version = "",
-  [string]$Repo = $(if ($env:AGY_TERN_REPO) { $env:AGY_TERN_REPO } else { "oktavsm/agy-tern" }),
+  [string]$Repo = $(if ($env:AGY_TERN_REPO) { $env:AGY_TERN_REPO } else { "j0ltdevv/agy-tern" }),
   [switch]$NoDoctor,
   [switch]$NoAutoBun,
   [switch]$NoTernPlugin,
@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 if ($Help) {
   @"
 Usage:
-  irm https://agy-tern.oktaavsm.xyz/install.ps1 | iex
+  irm https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.ps1 | iex
   .\scripts\install.ps1 [-Force] [-Uninstall] [-Version TAG] [-Repo OWNER/REPO] [-NoAutoBun] [-NoDoctor] [-NoTernPlugin] [-ConfigureTern]
 
 Installs agy-tern for native Windows into %LOCALAPPDATA%\agy-tern\bin\agy-tern.cmd:
@@ -27,7 +27,7 @@ Installs agy-tern for native Windows into %LOCALAPPDATA%\agy-tern\bin\agy-tern.c
 
 Options:
   -Version TAG     Install a specific release tag from GitHub Releases (e.g. v3.1.2)
-  -Repo REPO       Override GitHub repository (default: oktavsm/agy-tern)
+  -Repo REPO       Override GitHub repository (default: j0ltdevv/agy-tern)
   -Force           Replace an existing non-agy-tern file at %LOCALAPPDATA%\agy-tern\bin\agy-tern.cmd
   -Uninstall       Remove agy-tern.cmd shim, standalone data directory, and Tern bridge plugin
   -NoAutoBun       Do not automatically install or upgrade Bun if missing or older than 1.2.22

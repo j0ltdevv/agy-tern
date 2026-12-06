@@ -1,17 +1,17 @@
 {
   "name": "agy-tern",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "author": "oktavsm",
-  "homepage": "https://agy-tern.oktaavsm.xyz",
+  "author": "j0ltdevv",
+  "homepage": "https://github.com/j0ltdevv/agy-tern#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/oktavsm/agy-tern.git"
+    "url": "https://github.com/j0ltdevv/agy-tern.git"
   },
   "bugs": {
-    "url": "https://github.com/oktavsm/agy-tern/issues"
+    "url": "https://github.com/j0ltdevv/agy-tern/issues"
   },
   "keywords": [
     "antigravity",
@@ -21,7 +21,7 @@
     "terminal",
     "tui"
   ],
-  "description": "A native Tern frontend for the official Antigravity CLI over ACP",
+  "description": "A native Tern frontend for the official Antigravity CLI over ACP, with an omp-style composer and fleet tray",
   "bin": { "agy-tern": "dist/cli.js" },
   "scripts": {
     "start": "bun src/cli.tsx",

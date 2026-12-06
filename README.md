@@ -12,17 +12,15 @@
   </p>
 
   <p>
-    <a href="https://github.com/oktavsm/agy-tern/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/oktavsm/agy-tern/ci.yml?branch=main&style=flat-square&label=ci" /></a>
-    <a href="https://github.com/oktavsm/agy-tern/releases"><img alt="Release" src="https://img.shields.io/github/v/release/oktavsm/agy-tern?include_prereleases&sort=semver&style=flat-square&color=1f6feb" /></a>
-    <a href="https://github.com/oktavsm/agy-tern/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/oktavsm/agy-tern?style=flat-square&color=2da44e" /></a>
+    <a href="https://github.com/j0ltdevv/agy-tern/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/j0ltdevv/agy-tern/ci.yml?branch=main&style=flat-square&label=ci" /></a>
+    <a href="https://github.com/j0ltdevv/agy-tern/releases"><img alt="Release" src="https://img.shields.io/github/v/release/j0ltdevv/agy-tern?include_prereleases&sort=semver&style=flat-square&color=1f6feb" /></a>
+    <a href="https://github.com/j0ltdevv/agy-tern/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/j0ltdevv/agy-tern?style=flat-square&color=2da44e" /></a>
     <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-444d56?style=flat-square" /></a>
     <a href="https://bun.sh/"><img alt="Bun >= 1.2.22" src="https://img.shields.io/badge/bun-%3E%3D1.2.22-18181b?style=flat-square" /></a>
     <img alt="Platforms: Linux, macOS, Windows 11" src="https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows%2011-0f766e?style=flat-square" />
   </p>
 
   <p>
-    <a href="https://agy-tern.oktaavsm.xyz">Website</a> ·
-    <a href="https://agy-tern.oktaavsm.xyz/#film">Video</a> ·
     <a href="#install">Install</a> ·
     <a href="#architecture">Architecture</a> ·
     <a href="#features">Features</a> ·
@@ -38,13 +36,7 @@
 
 <br />
 
-<p align="center">
-  <a href="https://agy-tern.oktaavsm.xyz/#film">
-    <img src="assets/intro-poster.png" alt="Watch the 45-second agy-tern introduction video with English voice-over" width="100%" />
-  </a>
-  <br />
-  <sub><strong>45-second narrated overview (English VO)</strong>: <a href="https://agy-tern.oktaavsm.xyz/#film">Watch on the landing page</a> · <a href="https://agy-tern.oktaavsm.xyz/assets/agy-tern-intro.mp4">Direct MP4 (1080p)</a></sub>
-</p>
+> **This is the `j0ltdevv` build.** It tracks upstream [`oktavsm/agy-tern`](https://github.com/oktavsm/agy-tern) and layers an omp-style composer, a fleet tray for live subagents, turn steering, session forking, and a compact transcript. Install it from this repository's releases; `agy-tern update` follows this repository, not upstream.
 
 <p align="center">
   <img src="assets/preview-conversation.png" alt="agy-tern conversation transcript with clickable tasks, inline diffs, and centered rounded composer" width="100%" />
@@ -93,12 +85,12 @@ Install the latest SHA-256 verified GitHub Release directly without cloning the 
 
 **macOS, Linux & WSL:**
 ```sh
-curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash
 ```
 
 **Windows 11 (PowerShell, no WSL required):**
 ```powershell
-irm https://agy-tern.oktaavsm.xyz/install.ps1 | iex
+irm https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.ps1 | iex
 ```
 
 **Prerequisites:**
@@ -117,26 +109,26 @@ agy-tern
 
 - **Install a specific release tag**:
   ```sh
-  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash -s -- --version v3.1.2
+  curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash -s -- --version v3.2.0
   ```
   On Windows PowerShell: `.\scripts\install.ps1 -Version v3.1.2` (from a local checkout or downloaded script).
 - **Direct GitHub raw installer URLs**:
   ```sh
-  curl -fsSL https://raw.githubusercontent.com/oktavsm/agy-tern/main/scripts/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash
   ```
   ```powershell
-  irm https://raw.githubusercontent.com/oktavsm/agy-tern/main/scripts/install.ps1 | iex
+  irm https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.ps1 | iex
   ```
 - **Install from a local git clone**:
   ```sh
-  git clone https://github.com/oktavsm/agy-tern.git
+  git clone https://github.com/j0ltdevv/agy-tern.git
   cd agy-tern
   ./scripts/install.sh
   ```
   On Windows PowerShell inside a clone: `.\scripts\install.ps1 [-ConfigureTern] [-Force]`
 - **Uninstall**:
   ```sh
-  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash -s -- --uninstall
+  curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash -s -- --uninstall
   ```
   On Windows PowerShell: `.\scripts\install.ps1 -Uninstall`
 - **`agy-tern: command not found`**:
@@ -316,11 +308,11 @@ bun run dist/cli.js --doctor
 
 ## Star History
 
-<a href="https://www.star-history.com/#oktavsm/agy-tern&Date">
+<a href="https://www.star-history.com/#j0ltdevv/agy-tern&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=oktavsm/agy-tern&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=oktavsm/agy-tern&type=Date" />
-    <img alt="agy-tern GitHub Star History" src="https://api.star-history.com/svg?repos=oktavsm/agy-tern&type=Date" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=j0ltdevv/agy-tern&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=j0ltdevv/agy-tern&type=Date" />
+    <img alt="agy-tern GitHub Star History" src="https://api.star-history.com/svg?repos=j0ltdevv/agy-tern&type=Date" width="100%" />
   </picture>
 </a>
 

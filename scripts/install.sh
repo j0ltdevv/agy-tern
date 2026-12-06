@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${AGY_TERN_REPO:-oktavsm/agy-tern}"
+REPO="${AGY_TERN_REPO:-j0ltdevv/agy-tern}"
 BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/agy-tern"
 TERN_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tern"
@@ -45,7 +45,7 @@ while [[ $# -gt 0 ]]; do
     -h|--help)
       cat <<EOF
 Usage:
-  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash
   ./scripts/install.sh [--force] [--uninstall] [--version TAG] [--no-auto-bun] [--no-doctor] [--no-clipboard-deps] [--no-tern-plugin] [--configure-tern]
 
 Installs agy-tern into ~/.local/bin/agy-tern:
@@ -57,7 +57,7 @@ Installs agy-tern into ~/.local/bin/agy-tern:
 
 Options:
   --version TAG        Install a specific release tag from GitHub Releases (e.g. v3.1.2)
-  --repo REPO          Override GitHub repository (default: oktavsm/agy-tern)
+  --repo REPO          Override GitHub repository (default: j0ltdevv/agy-tern)
   --force              Replace an existing non-symlink file at ~/.local/bin/agy-tern
   --uninstall          Remove the ~/.local/bin/agy-tern symlink, standalone data directory, and Tern bridge plugin
   --no-auto-bun        Do not automatically install or upgrade Bun if missing or older than 1.2.22
@@ -110,7 +110,7 @@ detect_platform() {
     MINGW*|MSYS*|CYGWIN*)
       cat >&2 <<'EOF'
 Detected Windows shell environment. Native Windows does not require WSL; run the PowerShell installer instead:
-  irm https://agy-tern.oktaavsm.xyz/install.ps1 | iex
+  irm https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.ps1 | iex
 EOF
       exit 1
       ;;
@@ -255,7 +255,7 @@ ensure_bun() {
 Install or upgrade Bun first:
   curl -fsSL https://bun.sh/install | bash
 Or re-run without --no-auto-bun so the installer configures Bun automatically:
-  curl -fsSL https://agy-tern.oktaavsm.xyz/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/j0ltdevv/agy-tern/main/scripts/install.sh | bash
 EOF
       exit 1
     fi

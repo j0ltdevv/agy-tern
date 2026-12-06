@@ -30,7 +30,7 @@ import {
 const execFileAsync = promisify(execFile);
 const TAR_EXEC_OPTIONS = { maxBuffer: 4 * 1024 * 1024, windowsHide: true } as const;
 
-export const DEFAULT_GITHUB_REPO = 'oktavsm/agy-tern';
+export const DEFAULT_GITHUB_REPO = 'j0ltdevv/agy-tern';
 export const CURRENT_VERSION: string = pkg.version;
 
 const VALID_TAG_RE = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;

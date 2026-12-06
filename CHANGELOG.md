@@ -2,6 +2,18 @@
 
 All notable changes to `agy-tern` are documented in this file.
 
+## [3.2.0] - 2026-12-06
+
+### Added (jolt build)
+- **omp-style composer**: single control bar merging model, thinking effort, session mode, context usage and quota; centered composer that glides to the dock on first keystroke, with a compact phone-width layout.
+- **Fleet tray**: live subagent fleet with peek/tape views, per-process stop, and turn steering (`Steer` cancels the active turn and immediately sends the queued note).
+- **Session fork**: `/fork` and the `fork` command through ACP `session/fork`, plus `agy` conversation entries in the CLI lens.
+- **Auto session titles** derived from the first user message, and Tern pane titles.
+
+### Changed
+- Merged upstream `v3.1.2` (typed `session/fork`, `--log-file`, `-p/--print`, orchestrator/mode controls, status segments) into the jolt UI branch.
+- Install, self-update and release tooling now target `j0ltdevv/agy-tern`.
+
 ## [3.1.2] - 2026-12-06
 
 ### Fixed & Improved

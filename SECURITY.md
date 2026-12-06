@@ -21,7 +21,7 @@ Please do not disclose security vulnerabilities in public issues or pull request
 
 To report a security issue privately:
 
-1. Use GitHub **Private Vulnerability Reporting** (**Security -> Advisories -> Report a vulnerability**) on the repository if enabled, or contact the maintainer directly via GitHub profile email (`oktavsm`).
+1. Use GitHub **Private Vulnerability Reporting** (**Security -> Advisories -> Report a vulnerability**) on the repository if enabled, or contact the maintainer directly via GitHub profile email (`j0ltdevv`).
 2. Include a clear reproduction case, affected component/file, and impact assessment.
 3. Exclude personal credentials, session transcripts, and tokens from any report or attachment.
 
