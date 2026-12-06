@@ -340,8 +340,11 @@ describe('agy-tern native Tern E2E smoke', () => {
     }
     expect(harness.findById('layer.picker')).toBeUndefined();
 
-    // Verify chatbox shows workspace directory and active session context right inside omp.editor.
-    expect(harness.extractText('dock')).toContain(basename(iso.workspace));
+    // Composer bar stays one line: model, effort, mode, context, usage and send.
+    // The workspace path belongs to Tern's block chrome, not to the app dock.
+    const dockText = harness.extractText('dock');
+    expect(dockText).toContain('Send');
+    expect(dockText).not.toContain(basename(iso.workspace));
 
     // Verify /usage renders official quota + Antigravity usage activity heatmap inside /usage Overview.
     harness.sendText('/usage');

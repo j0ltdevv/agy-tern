@@ -5260,22 +5260,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             </row>
             <row key="composer-bar" role="omp.composer.bar" {...({ composerPart: 'bar' } as Record<string, unknown>)} justify="between" align="center" gap="md" wrap>
               <row role="agy.composer.bar.left" gap="xs" align="center" wrap>
-                {showComposerBar && <button role="agy.chip.cwd" size="sm" variant="quiet" icon="folder"
-                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                  title={`Working directory: ${options.cwd}${options.additionalDirectories?.length ? ` (+${options.additionalDirectories.length} --add-dir)` : ''}`}
-                  hovercard={cachedHoverKv(
-                    'composer-cwd',
-                    `${options.cwd}|${gitBranch ?? ''}|${options.additionalDirectories?.join(',') ?? ''}`,
-                    () => [
-                      { k: 'Directory', v: options.cwd },
-                      ...(gitBranch ? [{ k: 'Git branch', v: gitBranch }] : []),
-                      ...(options.additionalDirectories?.length ? [{ k: 'Extra dirs', v: options.additionalDirectories.join(', ') }] : []),
-                      { k: 'Action', v: 'Click to inspect /changes' },
-                    ],
-                  )}
-                  onClick={() => openPanel({ kind: 'changes' })}>
-                  {gitBranch ? `${formatCompactWorkspacePath(options.cwd, 26)} (${gitBranch})` : formatCompactWorkspacePath(options.cwd, 30)}
-                </button>}
                 {showComposerBar && currentModel && <row gap="xs" align="center">
                   <avatar variant="circle" size="xs"
                     icon={modelProviderIcon(`${currentModel.currentValue} ${configLabel(currentModel)}`)}
@@ -5366,12 +5350,6 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   onClick={openUsageModal}>
                   {metadata.usage?.cost && metadata.usage.cost.amount > 0 ? `${metadata.usage.cost.amount.toFixed(4)} ${metadata.usage.cost.currency}` : 'Usage'}
                 </button>}
-                {showComposerBar && !isNarrowMobile && gitBranch && <button key="branch" size="sm" variant="quiet" icon="branch"
-                  disabled={(!!permission || authBusy) && 'Finish current prompt'}
-                  title={`${options.cwd} (${gitBranch}) · Click to inspect /changes`}
-                  onClick={() => openPanel({ kind: 'changes' })}>
-                  {gitBranch}
-                </button>}
                 {busy ? <>
                   {hasDraftContent && <button size="sm" variant="default" icon="plus"
                     disabled={(!canQueue) && 'Wait until ready'}
@@ -5390,19 +5368,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             </row>
           </col>
           <col key="dock-lift" role={centerComposer ? 'agy.dock.lift' : 'agy.dock.floor'} align="center" gap="sm">
-            {centerComposer && agent && !disconnected && !permission ? <suggestions key="dock-suggestions" variant="chips"
-              items={[
-                { id: 'explain', text: 'Summarize this project structure', icon: 'compass' },
-                { id: 'changes', text: 'Review /changes', icon: 'diff' },
-                { id: 'settings', text: 'Open /settings', icon: 'settings' },
-                { id: 'sessions', text: 'Open /sessions', icon: 'history' },
-              ]}
-              onActivate={event => {
-                if (event.item === 'settings') openPanel({ kind: 'settings' });
-                else if (event.item === 'sessions') openPanel({ kind: 'sessions' });
-                else if (event.item === 'changes') openPanel({ kind: 'changes' });
-                else if (event.item === 'explain') submitPrompt('Summarize this project structure.');
-              }} /> : <spacer size="xs" />}
+            <spacer size="xs" />
           </col>
           <status key="bar" role="agy.dock.status" transparent>
             <seg key="state" priority={10}
@@ -5466,9 +5432,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                 if (agent && !permission) openPanel({ kind: 'permissions' });
                 else showToast('Cannot open Permissions', configLockReason() ?? 'Wait until connected');
               }} />}
-            <seg key="branch" priority={2} icon="branch"
-              text={gitBranch ? `${workspaceName} · ${gitBranch}` : workspaceName}
-              title={options.cwd} />
+            {gitBranch && <seg key="branch" priority={2} icon="branch"
+              text={gitBranch}
+              title={`${options.cwd} (${gitBranch})`} />}
             {(options.agentName || activeAdditionalDirs.length > 0) && <seg key="scope" priority={5} icon="tern"
               text={[
                 ...(options.agentName ? [options.agentName] : []),

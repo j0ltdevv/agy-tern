@@ -33,7 +33,7 @@ export function WelcomeEmptyState(props: WelcomeEmptyStateProps): JSX.Element {
   const connecting = !props.agent && !props.disconnected;
   const showIntroStage = props.rowsNow >= 14;
   const heroTitle = props.agent
-    ? (props.workspaceName ? `Antigravity · ${props.workspaceName}` : 'Antigravity')
+    ? 'Antigravity'
     : props.disconnected
       ? 'Antigravity unavailable'
       : 'Antigravity';

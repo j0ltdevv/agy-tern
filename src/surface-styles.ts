@@ -16,7 +16,7 @@ const SHAPE_CSS = `
 .sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] > .sf-sheet,
 .sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-sheet {
   border-radius: 28px !important;
-  padding: 12px 14px 10px;
+  padding: 8px 12px 6px;
 }
 .sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-editor,
 .sf-col[data-role='agy.dock.center'] .sf-col[data-role='omp.editor'] .sf-input {
@@ -32,9 +32,9 @@ const SHAPE_CSS = `
   border-radius: 999px;
 }
 .sf-col[data-role='agy.dock.center'] .sf-row[data-role='omp.composer.bar'] {
-  column-gap: 12px;
-  row-gap: 8px;
-  padding-top: 6px;
+  column-gap: 8px;
+  row-gap: 6px;
+  padding-top: 4px;
 }
 .sf-row[data-role='agy.dock.status'] {
   border-radius: 999px;
