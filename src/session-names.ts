@@ -12,6 +12,25 @@ function normalizeName(name: string): string {
   return trimmed;
 }
 
+/** Derive a sanitized single-line session label from an initial user prompt. */
+export function deriveAutoSessionTitle(text: string, maxChars = 48): string | undefined {
+  if (maxChars <= 0) return undefined;
+  const cleaned = text
+    .toWellFormed()
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return undefined;
+  const chars = Array.from(cleaned);
+  let out = chars.length > maxChars ? chars.slice(0, maxChars).join('').trimEnd() : cleaned;
+  while (out.length > 160) {
+    const units = Array.from(out);
+    units.pop();
+    out = units.join('').trimEnd();
+  }
+  return out || undefined;
+}
+
 // Frontend labels only; this never renames a session on the ACP server.
 export class SessionNames {
   private readonly cwd: string;

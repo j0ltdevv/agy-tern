@@ -305,6 +305,32 @@ export function sendTerminalAttention(
   return true;
 }
 
+/** Build an OSC 0 terminal pane/tab title sequence with control characters stripped. */
+export function buildPaneTitleSequence(title: string, maxChars = 120): string {
+  if (maxChars <= 0) return '';
+  const cleaned = title
+    .toWellFormed()
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  const chars = Array.from(cleaned);
+  const bounded = chars.length > maxChars ? chars.slice(0, maxChars).join('').trimEnd() : cleaned;
+  return bounded ? `\x1b]0;${bounded}\x07` : '';
+}
+
+/** Emit an OSC 0 terminal pane/tab title when attached to an interactive TTY. */
+export function emitPaneTitle(
+  title: string,
+  stream: { isTTY?: boolean; write(data: string): unknown } = process.stdout,
+): boolean {
+  if (!stream.isTTY) return false;
+  const seq = buildPaneTitleSequence(title);
+  if (!seq) return false;
+  stream.write(seq);
+  return true;
+}
+
 export type DesktopExecFn = (cmd: string, args: readonly string[]) => Promise<void>;
 
 /** Best-effort OS desktop notification when the terminal pane is unfocused; never throws. */
