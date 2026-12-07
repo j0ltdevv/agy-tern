@@ -1145,6 +1145,19 @@ const connection = agent({ name: 'e2e-protocol-fixture' })
         '2. **Production** - Deploy directly to production',
       ].join('\n'));
       return { stopReason: 'end_turn' };
+    } else if (command === 'usage-turn') {
+      await text('Counted with usage.');
+      return {
+        stopReason: 'end_turn',
+        usage: {
+          inputTokens: 1000,
+          outputTokens: 92,
+          thoughtTokens: 62,
+          cachedReadTokens: 0,
+          cachedWriteTokens: 0,
+          totalTokens: 1092,
+        },
+      };
     } else if (command === '/help') {
       await text(`Local fixture commands: ${availableCommands.map(entry => `/${entry.name}`).join(', ')}`);
     } else if (command === '/model') {

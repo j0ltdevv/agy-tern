@@ -168,6 +168,16 @@ describe('agy-tern v1.0.0 cockpit native E2E', () => {
     const survivingPin = harness.findByKind('attachment', 'dock').find(node => String(node.p['meta'] ?? '').includes('pinned sticky'));
     expect(survivingPin).toBeDefined();
 
+    // 2b. Submit a turn that returns exact ACP usage and verify live composer <rate> displays exact tok/s.
+    harness.sendPromptEvent('dock.shell.composer.line.draft', 'usage-turn');
+    await harness.waitForText('Counted with usage.', 'main', 8_000);
+    await harness.waitForReady({ timeoutMs: 5_000 });
+    const composerRateNode = await harness.waitForNode(
+      node => node.k === 'rate' && node.p['role'] === 'agy.composer.rate' && node.p['unit'] === 'tok/s',
+      5_000,
+    );
+    expect(Number(composerRateNode.p['value'])).toBeGreaterThan(0);
+
     // 3. Open /context and verify Sticky Pinned Files section + Turn Latency telemetry <chart kind="bars">.
     harness.sendPromptEvent('dock.shell.composer.line.draft', '/context');
     const chartNode = await harness.waitForNode(
@@ -176,6 +186,7 @@ describe('agy-tern v1.0.0 cockpit native E2E', () => {
     );
     expect(chartNode.p['unit']).toBe('s');
     await harness.waitForText('Sticky Pinned Files', 'layer', 3_000);
+    await harness.waitForText('tok/s', 'layer', 3_000);
     harness.sendKey('esc');
     const closeDeadline = Date.now() + 4_000;
     while (harness.findById('layer.panel') && Date.now() < closeDeadline) {

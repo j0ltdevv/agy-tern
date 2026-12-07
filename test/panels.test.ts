@@ -715,11 +715,42 @@ describe('panel renderers & transcript view helpers', () => {
     const contextCtx = baseContext({ kind: 'context' });
     contextCtx.metadata.usage = { used: 342_000, size: 1_000_000 };
     contextCtx.attachedCounts = { files: 2, dirs: 1, images: 1 };
+    contextCtx.turnTelemetry = [
+      {
+        turnNumber: 1,
+        durationMs: 2000,
+        firstTokenMs: 400,
+        streamChars: 368,
+        charsPerSec: 184,
+        outputTokens: 92,
+        thoughtTokens: 62,
+        tokensPerSec: 46,
+        tokensPerSecExact: true,
+        contextPercent: 34,
+        completedAt: 1000,
+      },
+    ];
     contextCtx.onTriggerCompact = () => {};
     const contextJson = JSON.stringify(renderActivePanel(contextCtx));
     expect(contextJson).toContain('Context window & session breakdown');
     expect(contextJson).toContain('Auto-compaction threshold');
     expect(contextJson).toContain('Compact (/compact)');
+    expect(contextJson).toContain('46 tok/s');
+    expect(contextJson).toContain('184 ch/s');
+
+    const estimatedCtx = baseContext({ kind: 'context' });
+    estimatedCtx.turnTelemetry = [
+      {
+        turnNumber: 1,
+        durationMs: 1000,
+        streamChars: 160,
+        charsPerSec: 160,
+        tokensPerSec: 40,
+        tokensPerSecExact: false,
+        completedAt: 1000,
+      },
+    ];
+    expect(JSON.stringify(renderActivePanel(estimatedCtx))).toContain('40 ~tok/s');
 
     const rcCtx = baseContext({ kind: 'remote-control' });
     rcCtx.remoteControl = { active: false, statusText: 'inactive', raw: 'Daemon status: inactive' };

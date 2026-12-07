@@ -5,6 +5,7 @@ export interface TurnTelemetrySample {
   readonly streamChars: number;
   readonly charsPerSec?: number;
   readonly outputTokens?: number;
+  readonly thoughtTokens?: number;
   readonly tokensPerSec?: number;
   readonly tokensPerSecExact?: boolean;
   readonly contextPercent?: number;

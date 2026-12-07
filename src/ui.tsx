@@ -3675,20 +3675,24 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
         : undefined;
       const turnUsage = activeAgent.lastTurnUsage;
       const exactOutputTokens = turnUsage && turnUsage.outputTokens > 0 ? turnUsage.outputTokens : undefined;
+      const thoughtTokens = turnUsage && typeof turnUsage.thoughtTokens === 'number' && turnUsage.thoughtTokens > 0
+        ? turnUsage.thoughtTokens
+        : undefined;
       const effectiveTokens = exactOutputTokens ?? (turnFirstChunkAt && streamedChars > 0 ? estimateStreamTokens(streamedChars) : 0);
       const tokensPerSec = effectiveTokens > 0 ? computeTokensPerSec(effectiveTokens, streamDurationMs) : undefined;
       const tokensPerSecExact = exactOutputTokens !== undefined;
       const ctxPct = formatContextUsage(metadata.usage)?.percent;
-      if (elapsed > 0) {
+      if (activeConv === stateManager.getConversation() && (elapsed > 0 || exactOutputTokens !== undefined || streamedChars > 0)) {
         const turnCount = activeConv.entries.filter(e => e.type === 'message' && e.role === 'user').length;
         const activeSt = stateManager.getActive();
         activeSt.telemetry = appendTurnTelemetry(activeSt.telemetry, {
           turnNumber: turnCount,
-          durationMs: elapsed,
+          durationMs: Math.max(1, elapsed),
           ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
           streamChars: streamedChars,
           ...(charsPerSec !== undefined ? { charsPerSec } : {}),
           ...(exactOutputTokens !== undefined ? { outputTokens: exactOutputTokens } : {}),
+          ...(thoughtTokens !== undefined ? { thoughtTokens } : {}),
           ...(tokensPerSec !== undefined ? { tokensPerSec, tokensPerSecExact } : {}),
           ...(ctxPct !== undefined ? { contextPercent: ctxPct } : {}),
           completedAt: Date.now(),
@@ -5229,7 +5233,30 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   {configLabel(currentMode)}
                 </button>}
                 {showComposerBar && composerRate && (
-                  <rate key="composer-rate" value={composerRate.value} unit={composerRate.unit} />
+                  <rate key="composer-rate" role="agy.composer.rate"
+                    value={composerRate.value} unit={composerRate.unit}
+                    title={`${composerRate.value} ${composerRate.unit} (${composerRate.unit === 'tok/s' ? 'exact ACP turn usage' : 'estimated from stream'}; run /context for telemetry)`}
+                    hovercard={cachedHoverKv(
+                      'bar-rate',
+                      `${busy ? 'live' : 'idle'}|${composerRate.value}|${composerRate.unit}|${lastTelemetrySample?.outputTokens ?? ''}|${lastTelemetrySample?.thoughtTokens ?? ''}|${lastTelemetrySample?.durationMs ?? ''}|${lastTelemetrySample?.firstTokenMs ?? ''}`,
+                      () => {
+                        const isLive = busy && streamRate !== undefined;
+                        return [
+                          { k: 'Throughput', v: `${composerRate.value} ${composerRate.unit}` },
+                          { k: 'Source', v: isLive ? 'Live estimate (~4 chars/token)' : (lastTelemetrySample?.tokensPerSecExact ? 'Exact ACP turn usage' : 'Estimated (~4 chars/token)') },
+                          ...(!isLive && lastTelemetrySample?.outputTokens !== undefined
+                            ? [{ k: 'Output tokens', v: `${lastTelemetrySample.outputTokens.toLocaleString()} tokens` }]
+                            : []),
+                          ...(!isLive && lastTelemetrySample?.thoughtTokens !== undefined
+                            ? [{ k: 'Thought tokens', v: `${lastTelemetrySample.thoughtTokens.toLocaleString()} tokens` }]
+                            : []),
+                          ...(!isLive && lastTelemetrySample?.firstTokenMs !== undefined
+                            ? [{ k: 'TTFT', v: `${(lastTelemetrySample.firstTokenMs / 1000).toFixed(1)}s` }]
+                            : []),
+                          { k: 'Telemetry', v: 'Run /context for session averages' },
+                        ];
+                      },
+                    )} />
                 )}
               </row>
               <row role="agy.composer.bar.right" gap="sm" align="center" wrap>
