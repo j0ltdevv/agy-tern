@@ -188,6 +188,7 @@ export interface WorkingHudRowProps {
   readonly primarySessionProc?: LiveProcessInfo;
   readonly liveTaskLabel: string;
   readonly streamRate?: number;
+  readonly streamRateUnit?: string;
   readonly hudAgeMs: number;
   readonly activeSubagentCount: number;
   readonly hudInspectTarget?: { toolCallId?: string; pid?: number };
@@ -211,7 +212,7 @@ export function WorkingHudRow(props: WorkingHudRowProps): JSX.Element {
       {(props.busy || props.activeToolsCount > 0 || props.sessionProcs.length > 0) ? <row key="live-turn" gap="sm" align="center" wrap>
         <spinner style="starburst" />
         <shimmer mode="kitt" text={props.liveTaskLabel} />
-        {props.streamRate !== undefined && <rate key="stream-rate" value={props.streamRate} unit="ch/s" />}
+        {!props.showComposerBar && props.streamRate !== undefined && <rate key="stream-rate" value={props.streamRate} unit={props.streamRateUnit ?? '~tok/s'} />}
         <elapsed age={props.hudAgeMs} />
         {props.activeSubagentCount > 0 && <badge key="subagents-badge" tone="info">
           {`${props.activeSubagentCount} subagent${props.activeSubagentCount === 1 ? '' : 's'}`}

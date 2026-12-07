@@ -78,10 +78,20 @@ export interface AgentEvents {
   sessionChanged?(sessionId: string): void;
 }
 
+export interface TurnUsage {
+  readonly totalTokens: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly thoughtTokens?: number;
+  readonly cachedReadTokens?: number;
+  readonly cachedWriteTokens?: number;
+}
+
 export interface AgentSession {
   readonly pid?: number;
   readonly sessionId: string;
   readonly metadata: AgentMetadata;
+  readonly lastTurnUsage?: TurnUsage;
   readonly authentication: AgentAuthentication;
   readonly capabilities: {
     readonly listSessions: boolean;

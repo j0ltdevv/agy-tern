@@ -114,6 +114,22 @@ afterEach(async () => {
 });
 
 describe('official ACP subprocess boundary', () => {
+  test('captures prompt response usage in lastTurnUsage and resets it on the next turn', async () => {
+    const session = await open(observer());
+    expect(session.lastTurnUsage).toBeUndefined();
+    expect(await session.prompt('usage-turn')).toBe('end_turn');
+    expect(session.lastTurnUsage).toEqual({
+      inputTokens: 1000,
+      outputTokens: 92,
+      thoughtTokens: 62,
+      cachedReadTokens: 0,
+      cachedWriteTokens: 0,
+      totalTokens: 1092,
+    });
+    expect(await session.prompt('inspect')).toBe('end_turn');
+    expect(session.lastTurnUsage).toBeUndefined();
+  });
+
   test('advertises terminal auth separately from execution terminals and exposes only advertised terminal methods', async () => {
     const observed = observer();
     const session = await open(observed);

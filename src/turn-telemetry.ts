@@ -4,6 +4,9 @@ export interface TurnTelemetrySample {
   readonly firstTokenMs?: number;
   readonly streamChars: number;
   readonly charsPerSec?: number;
+  readonly outputTokens?: number;
+  readonly tokensPerSec?: number;
+  readonly tokensPerSecExact?: boolean;
   readonly contextPercent?: number;
   readonly completedAt: number;
 }
@@ -13,6 +16,8 @@ export interface TurnTelemetrySummary {
   readonly avgDurationSec: number;
   readonly maxDurationSec: number;
   readonly avgCharsPerSec?: number;
+  readonly avgTokensPerSec?: number;
+  readonly tokensPerSecExact?: boolean;
   readonly avgFirstTokenSec?: number;
   readonly durationSeries: readonly number[];
   readonly contextSeries: readonly number[];
@@ -20,6 +25,19 @@ export interface TurnTelemetrySummary {
 }
 
 export const MAX_TELEMETRY_SAMPLES = 24;
+
+/** Estimate token count from streamed UTF-16 character length (~4 chars/token). */
+export function estimateStreamTokens(chars: number): number {
+  if (!Number.isFinite(chars) || chars <= 0) return 0;
+  return Math.max(1, Math.round(chars / 4));
+}
+
+/** Compute rounded tokens/sec over the active streaming window (clamped >= 250ms). */
+export function computeTokensPerSec(tokens: number, streamDurationMs: number): number | undefined {
+  if (!Number.isFinite(tokens) || tokens <= 0 || !Number.isFinite(streamDurationMs)) return undefined;
+  const clampedMs = Math.max(250, streamDurationMs);
+  return Math.max(1, Math.round((tokens / clampedMs) * 1000));
+}
 
 export function appendTurnTelemetry(
   samples: readonly TurnTelemetrySample[],
@@ -40,6 +58,8 @@ export function summarizeTurnTelemetry(samples: readonly TurnTelemetrySample[]):
   const totalDur = durationsSec.reduce((sum, v) => sum + v, 0);
   const maxDurationSec = Math.max(...durationsSec);
   const rates = samples.map(s => s.charsPerSec).filter((v): v is number => typeof v === 'number' && v > 0);
+  const tokSamples = samples.filter((s): s is TurnTelemetrySample & { tokensPerSec: number } =>
+    typeof s.tokensPerSec === 'number' && s.tokensPerSec > 0);
   const firstTokens = samples.map(s => s.firstTokenMs).filter((v): v is number => typeof v === 'number' && v >= 0);
   const contextSeries = samples
     .map(s => s.contextPercent)
@@ -51,6 +71,12 @@ export function summarizeTurnTelemetry(samples: readonly TurnTelemetrySample[]):
     avgDurationSec: round1(totalDur / samples.length),
     maxDurationSec,
     ...(rates.length ? { avgCharsPerSec: Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) } : {}),
+    ...(tokSamples.length
+      ? {
+          avgTokensPerSec: Math.round(tokSamples.reduce((a, s) => a + s.tokensPerSec, 0) / tokSamples.length),
+          tokensPerSecExact: tokSamples.every(s => s.tokensPerSecExact === true),
+        }
+      : {}),
     ...(firstTokens.length ? { avgFirstTokenSec: round1(firstTokens.reduce((a, b) => a + b, 0) / firstTokens.length / 1000) } : {}),
     durationSeries: durationsSec,
     contextSeries,

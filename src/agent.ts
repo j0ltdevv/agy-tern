@@ -43,6 +43,7 @@ import type {
   ImageAttachment,
   ListSessionsOptions,
   ResourceAttachment,
+  TurnUsage,
 } from './contracts';
 import pkg from '../package.json';
 
@@ -62,6 +63,26 @@ interface PendingSession {
 
 function asError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
+}
+
+function parseTurnUsage(raw: unknown): TurnUsage | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const u = raw as Record<string, unknown>;
+  if (
+    typeof u.outputTokens !== 'number' || !Number.isFinite(u.outputTokens) || u.outputTokens < 0 ||
+    typeof u.inputTokens !== 'number' || !Number.isFinite(u.inputTokens) || u.inputTokens < 0 ||
+    typeof u.totalTokens !== 'number' || !Number.isFinite(u.totalTokens) || u.totalTokens < 0
+  ) {
+    return undefined;
+  }
+  return {
+    totalTokens: u.totalTokens,
+    inputTokens: u.inputTokens,
+    outputTokens: u.outputTokens,
+    ...(typeof u.thoughtTokens === 'number' && Number.isFinite(u.thoughtTokens) && u.thoughtTokens >= 0 ? { thoughtTokens: u.thoughtTokens } : {}),
+    ...(typeof u.cachedReadTokens === 'number' && Number.isFinite(u.cachedReadTokens) && u.cachedReadTokens >= 0 ? { cachedReadTokens: u.cachedReadTokens } : {}),
+    ...(typeof u.cachedWriteTokens === 'number' && Number.isFinite(u.cachedWriteTokens) && u.cachedWriteTokens >= 0 ? { cachedWriteTokens: u.cachedWriteTokens } : {}),
+  };
 }
 
 function explainError(cause: unknown, stderr = ''): Error {
@@ -234,6 +255,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
   });
   let authentication: AgentAuthentication = { terminalMethods: [], logout: false };
   let metadata: AgentMetadata = { configOptions: [], availableCommands: [] };
+  let lastTurnUsage: TurnUsage | undefined;
   let stderrTail = '';
 
   function cancelPermissions(): void {
@@ -395,6 +417,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     metadata = nextMetadata;
     pendingSession = undefined;
     turnCancelled = false;
+    lastTurnUsage = undefined;
     events.sessionChanged?.(sessionId);
     for (const notification of updates) events.update(notification);
     events.metadata?.(metadata);
@@ -918,6 +941,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
       return Promise.reject(error);
     }
     turnCancelled = false;
+    lastTurnUsage = undefined;
     const blocks: ContentBlock[] = [
       ...(text ? [{ type: 'text' as const, text }] : []),
       ...(resources ?? []).map(resource => ({
@@ -940,6 +964,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
         disconnect(error);
         throw error;
       }
+      lastTurnUsage = parseTurnUsage((response as { usage?: unknown }).usage);
       return response.stopReason;
     }).catch((cause: unknown) => {
       throw failure ?? explainError(cause, stderrTail);
@@ -1046,6 +1071,7 @@ export async function connectAgent(options: AgentOptions, events: AgentEvents): 
     get pid() { return exited ? undefined : child.pid; },
     get sessionId() { return sessionId; },
     get metadata() { return metadata; },
+    get lastTurnUsage() { return lastTurnUsage; },
     get authentication() { return authentication; },
     get capabilities() { return capabilities; },
     get promptCapabilities() { return promptCapabilities; },

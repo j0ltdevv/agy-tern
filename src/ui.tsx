@@ -98,6 +98,8 @@ import {
 } from './checkpoints';
 import {
   appendTurnTelemetry,
+  computeTokensPerSec,
+  estimateStreamTokens,
   mergePinnedAndAttachedFiles,
 } from './turn-telemetry';
 import {
@@ -3667,9 +3669,15 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       const elapsed = turnStartedAt ? Date.now() - turnStartedAt : 0;
       const firstTokenMs = turnStartedAt && turnFirstChunkAt ? Math.max(0, turnFirstChunkAt - turnStartedAt) : undefined;
       const streamedChars = turnStreamChars;
+      const streamDurationMs = turnFirstChunkAt ? Math.max(250, Date.now() - turnFirstChunkAt) : Math.max(250, elapsed);
       const charsPerSec = turnFirstChunkAt && streamedChars > 0
-        ? Math.round((streamedChars / Math.max(250, Date.now() - turnFirstChunkAt)) * 1000)
+        ? Math.round((streamedChars / streamDurationMs) * 1000)
         : undefined;
+      const turnUsage = activeAgent.lastTurnUsage;
+      const exactOutputTokens = turnUsage && turnUsage.outputTokens > 0 ? turnUsage.outputTokens : undefined;
+      const effectiveTokens = exactOutputTokens ?? (turnFirstChunkAt && streamedChars > 0 ? estimateStreamTokens(streamedChars) : 0);
+      const tokensPerSec = effectiveTokens > 0 ? computeTokensPerSec(effectiveTokens, streamDurationMs) : undefined;
+      const tokensPerSecExact = exactOutputTokens !== undefined;
       const ctxPct = formatContextUsage(metadata.usage)?.percent;
       if (elapsed > 0) {
         const turnCount = activeConv.entries.filter(e => e.type === 'message' && e.role === 'user').length;
@@ -3680,6 +3688,8 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
           ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
           streamChars: streamedChars,
           ...(charsPerSec !== undefined ? { charsPerSec } : {}),
+          ...(exactOutputTokens !== undefined ? { outputTokens: exactOutputTokens } : {}),
+          ...(tokensPerSec !== undefined ? { tokensPerSec, tokensPerSecExact } : {}),
           ...(ctxPct !== undefined ? { contextPercent: ctxPct } : {}),
           completedAt: Date.now(),
         });
@@ -4666,8 +4676,14 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
       activeToolTop?.startedAt ?? latestBgStep?.startedAt ?? (startupBusy ? connectStartedAt : turnStartedAt),
     );
     const streamRate = busy && turnStreamChars > 0 && turnFirstChunkAt
-      ? Math.max(1, Math.round(turnStreamChars / Math.max(0.25, (renderNow - turnFirstChunkAt) / 1000)))
+      ? computeTokensPerSec(estimateStreamTokens(turnStreamChars), renderNow - turnFirstChunkAt)
       : undefined;
+    const lastTelemetrySample = st.telemetry.length > 0 ? st.telemetry[st.telemetry.length - 1] : undefined;
+    const composerRate = busy && streamRate !== undefined
+      ? { value: streamRate, unit: '~tok/s' }
+      : lastTelemetrySample?.tokensPerSec !== undefined
+        ? { value: lastTelemetrySample.tokensPerSec, unit: lastTelemetrySample.tokensPerSecExact ? 'tok/s' : '~tok/s' }
+        : undefined;
     const draftDecor = extractInlineReferenceDecor(st.draft.text, st.attachedFiles, st.attachedDirs, st.attachedImages);
     const layout = currentResponsiveLayout({
       hasPermission: !!permission,
@@ -4939,6 +4955,7 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
             primarySessionProc={primarySessionProc}
             liveTaskLabel={liveTaskLabel}
             streamRate={streamRate}
+            streamRateUnit="~tok/s"
             hudAgeMs={hudAgeMs}
             activeSubagentCount={activeSubagentCount}
             hudInspectTarget={hudInspectTarget}
@@ -5211,6 +5228,9 @@ export async function runNativeChat(options: AgentOptions, launch?: ChatLaunchSt
                   onClick={() => openPanel({ kind: 'config', id: currentMode.id })}>
                   {configLabel(currentMode)}
                 </button>}
+                {showComposerBar && composerRate && (
+                  <rate key="composer-rate" value={composerRate.value} unit={composerRate.unit} />
+                )}
               </row>
               <row role="agy.composer.bar.right" gap="sm" align="center" wrap>
                 {showComposerBar && contextUsage && <meter key="context" style="bar" size="sm"

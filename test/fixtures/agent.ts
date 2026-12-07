@@ -848,6 +848,19 @@ const connection = agent({ name: 'local-protocol-fixture' })
         },
       });
       await text(JSON.stringify(reply));
+    } else if (command === 'usage-turn') {
+      await text('Counted with usage.');
+      return {
+        stopReason: 'end_turn',
+        usage: {
+          inputTokens: 1000,
+          outputTokens: 92,
+          thoughtTokens: 62,
+          cachedReadTokens: 0,
+          cachedWriteTokens: 0,
+          totalTokens: 1092,
+        },
+      };
     } else if (images.length > 0 && resources.length > 0) {
       await text(`Synthetic fixture reply (${images.length} image, ${resources.length} resource): ${command}`);
     } else if (resources.length > 0) {

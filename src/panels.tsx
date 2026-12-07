@@ -2432,7 +2432,16 @@ function renderContextOverlay(ctx: PanelRenderContext): JSX.Element {
               <stats items={[
                 { label: 'Recorded turns', value: String(telemetry.count), tone: 'info' },
                 { label: 'Avg turn latency', value: `${telemetry.avgDurationSec}s`, sub: `Peak ${telemetry.maxDurationSec}s`, tone: 'accent' },
-                ...(telemetry.avgCharsPerSec !== undefined ? [{ label: 'Avg throughput', value: `${telemetry.avgCharsPerSec} ch/s`, tone: 'success' as const }] : []),
+                ...(telemetry.avgTokensPerSec !== undefined
+                  ? [{
+                      label: 'Avg throughput',
+                      value: `${telemetry.avgTokensPerSec} ${telemetry.tokensPerSecExact ? 'tok/s' : '~tok/s'}`,
+                      ...(telemetry.avgCharsPerSec !== undefined ? { sub: `${telemetry.avgCharsPerSec} ch/s` } : {}),
+                      tone: 'success' as const,
+                    }]
+                  : telemetry.avgCharsPerSec !== undefined
+                    ? [{ label: 'Avg throughput', value: `${telemetry.avgCharsPerSec} ch/s`, tone: 'success' as const }]
+                    : []),
                 ...(telemetry.avgFirstTokenSec !== undefined ? [{ label: 'Avg TTFT', value: `${telemetry.avgFirstTokenSec}s`, tone: 'muted' as const }] : []),
               ]} />
               <chart key="turn-latency-chart" kind="bars" size="sm" token="accent" unit="s"
